@@ -1,6 +1,6 @@
 // Rift Till service worker: keeps the till openable with no signal.
 // Bump VERSION whenever you upload new files, so every device picks them up.
-const VERSION = 'rift-till-2026-11-29';
+const VERSION = 'rift-till-2026-11-30a';
 const CORE = ['./', './index.html', './firebase.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './favicon.ico', './icon-maskable-512.png', './thumb.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
