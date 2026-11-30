@@ -1,0 +1,2739 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Rift Till</title>
+<meta name="theme-color" content="#11141B">
+<meta name="description" content="Buy, sell and stock Riftbound cards at shows and locals, fast and offline.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:image" content="thumb.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a till. Card picker fills the left, the running deal sits on the right; on phones the deal becomes a bottom sheet. */
+:root{
+  --bg:#E8EBF0; --surface:#FFFFFF; --sunk:#F2F4F7; --fg:#141720; --muted:#596173; --line:#D2D7E0;
+  --sell:#0D7660; --sell-soft:#DAF0E9; --buy:#AC4E17; --buy-soft:#F7E5D9; --stock:#3A4DB5; --stock-soft:#E3E7FA; --focus:#3145B5; --warn:#9A6200; --warn-soft:#FBEFD6;
+  --key:#F8F9FB; --key-edge:#B6BDCA; --tile-ink:#FFFFFF;
+  --fury:#CF3838; --body:#D7761F; --calm:#358F51; --chaos:#8443BE; --mind:#2F6EC2; --order:#BF970A; --colourless:#7E8593;
+  --f-display:"Barlow Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1217; --surface:#181C24; --sunk:#12151B; --fg:#E7EAF0; --muted:#97A0AF; --line:#2A303B;
+  --sell:#3CC59F; --sell-soft:#12332A; --buy:#F18B4C; --buy-soft:#3A2315; --stock:#8F9DFF; --stock-soft:#1F2547; --focus:#8D9DFF; --warn:#E6A63E; --warn-soft:#3A2C12;
+  --key:#232833; --key-edge:#3B4350; --tile-ink:#FFFFFF;
+  --fury:#E04848; --body:#E6852E; --calm:#43A962; --chaos:#9A5AD6; --mind:#4384DA; --order:#D4AA18; --colourless:#8C93A0;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1217; --surface:#181C24; --sunk:#12151B; --fg:#E7EAF0; --muted:#97A0AF; --line:#2A303B;
+  --sell:#3CC59F; --sell-soft:#12332A; --buy:#F18B4C; --buy-soft:#3A2315; --stock:#8F9DFF; --stock-soft:#1F2547; --focus:#8D9DFF; --warn:#E6A63E; --warn-soft:#3A2C12;
+  --key:#232833; --key-edge:#3B4350; --tile-ink:#FFFFFF;
+  --fury:#E04848; --body:#E6852E; --calm:#43A962; --chaos:#9A5AD6; --mind:#4384DA; --order:#D4AA18; --colourless:#8C93A0;
+  color-scheme:dark}
+
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.4;overflow:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.num,.money{font-variant-numeric:tabular-nums}
+kbd,.kc{font-family:var(--f-mono);font-size:12px;font-weight:600;display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:5px;background:var(--key);border:1px solid var(--key-edge);border-bottom-width:2px;color:var(--fg);line-height:1;white-space:nowrap}
+
+.shell{height:100%;display:grid;grid-template-rows:auto 1fr}
+.bar{display:flex;align-items:center;gap:10px;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{font-family:var(--f-display);font-weight:700;font-size:22px;letter-spacing:.06em;text-transform:uppercase;margin-right:auto;display:flex;align-items:baseline;gap:8px}
+.brand small{font-family:var(--f-mono);font-size:11px;letter-spacing:0;color:var(--muted);font-weight:500;text-transform:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:3px;background:var(--sunk)}
+.seg button{border:0;background:transparent;border-radius:999px;padding:6px 12px;display:flex;align-items:center;gap:8px;font-weight:600}
+.seg button[aria-pressed="true"].t-sell{background:var(--sell);color:#fff}
+.seg button[aria-pressed="true"].t-buy{background:var(--buy);color:#fff}
+.seg button[aria-pressed="true"].t-stock{background:var(--stock);color:#fff}
+.seg button[aria-pressed="true"] kbd{background:transparent;color:inherit;border-color:currentColor}
+.ghost{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;display:flex;align-items:center;gap:8px;font-weight:500}
+.ghost:hover{border-color:var(--key-edge)}
+.netdot{width:8px;height:8px;border-radius:50%;background:var(--colourless)}
+.netdot.on{background:var(--sell)}
+
+.app{min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+.picker{min-height:0;display:grid;grid-template-rows:auto 1fr auto;border-right:1px solid var(--line)}
+.crumbs{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-block:12px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;min-height:52px}
+.crumbs .sep{color:var(--muted)}
+.backbtn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--key-edge);border-bottom-width:2px;background:var(--surface);border-radius:8px;padding:6px 12px 6px 10px;font-weight:600;margin-right:6px}
+.backbtn .chev{font-size:18px;line-height:1}
+.backbtn:hover{border-color:var(--fg)}
+.crumb{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:4px 10px;font-weight:500}
+.crumb.cur{border-color:transparent;background:transparent;font-weight:600;padding-inline:2px;cursor:default}
+.tag{font-family:var(--f-display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:14px;padding:3px 10px;border-radius:6px;color:#fff}
+.tag.sell{background:var(--sell)} .tag.buy{background:var(--buy)} .tag.stock{background:var(--stock)}
+.numbuf{margin-left:auto;font-family:var(--f-mono);font-size:20px;font-weight:600;min-width:2ch;text-align:right;color:var(--focus)}
+
+.stage{min-height:0;overflow:auto;padding-block:4px 20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px}
+.hint{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px;border-top:1px solid var(--line);color:var(--muted);font-size:13px;background:var(--surface)}
+.hint span{display:inline-flex;gap:5px;align-items:center}
+
+h2.q{font-family:var(--f-display);font-weight:600;font-size:30px;line-height:1.1;margin:6px 0 14px;text-wrap:balance}
+h2.q em{font-style:normal;color:var(--muted);font-weight:500}
+
+/* home */
+.home{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;max-width:1000px;margin-top:8px}
+.big{border:0;border-radius:14px;padding:22px 20px;text-align:left;display:grid;gap:10px;color:#fff;min-height:150px;align-content:space-between}
+.big.sell{background:var(--sell)} .big.buy{background:var(--buy)} .big.stock{background:var(--stock)}
+.big b{font-family:var(--f-display);font-size:36px;font-weight:700;letter-spacing:.02em;line-height:1}
+.big span{opacity:.9;font-size:14px}
+.big kbd{justify-self:start;background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.6);font-size:16px;height:30px;min-width:30px}
+.home-note{grid-column:1/-1;color:var(--muted);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.banner{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--warn-soft);color:var(--fg);border:1px solid var(--warn);border-radius:var(--r);padding:10px 12px;margin:4px 0 14px;max-width:760px}
+.banner b{color:var(--warn)}
+.linkbtn{border:0;background:none;color:var(--focus);text-decoration:underline;padding:0;font-weight:600}
+
+/* option lists */
+.opts{list-style:none;margin:0;padding:0;display:grid;gap:8px;max-width:760px}
+.opts.grid{grid-template-columns:repeat(auto-fill,minmax(170px,1fr));max-width:none}
+.opt{width:100%;display:grid;grid-template-columns:auto auto 1fr auto;gap:12px;align-items:center;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:12px 14px;min-height:56px}
+.opt:hover{border-color:var(--key-edge)}
+.opt .kc{font-size:15px;height:30px;min-width:30px}
+.opt .code{font-family:var(--f-mono);font-weight:600;font-size:14px;letter-spacing:.04em}
+.opt .nm{font-weight:600;font-size:16px}
+.opt small{color:var(--muted);font-size:12px;display:block;font-weight:400}
+.opt .cnt{color:var(--muted);font-size:13px}
+.opt[disabled]{opacity:.42;cursor:not-allowed}
+.opt.dom{grid-template-columns:auto 1fr auto;border-left:8px solid var(--dc)}
+.opt.flash{outline:2px solid var(--focus)}
+
+/* card grid */
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:12px}
+.tile{position:relative;border:1px solid var(--line);background:var(--surface);border-radius:var(--r);padding:0;text-align:left;overflow:hidden;display:grid;grid-template-rows:auto auto;grid-template-columns:minmax(0,1fr)}
+.face .meta>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile:hover{border-color:var(--key-edge)}
+.art{position:relative;aspect-ratio:63/88;max-width:100%;background:linear-gradient(160deg,var(--dc) 0%,color-mix(in srgb,var(--dc) 55%,#000) 100%);display:grid;place-items:center}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .15s}
+.tile.has-img .art img{opacity:1}
+.tile.noimg .art{aspect-ratio:5/4}
+.tile.noimg .art .cost{font-size:34px}
+.art .cost{font-family:var(--f-display);font-weight:700;font-size:44px;color:var(--tile-ink);opacity:.92;line-height:1}
+.art .ty{position:absolute;bottom:8px;left:8px;right:8px;font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--tile-ink);opacity:.9;text-align:center}
+.tile.has-img .art .cost,.tile.has-img .art .ty{display:none}
+.idx{position:absolute;top:6px;left:6px;z-index:2;font-family:var(--f-mono);font-weight:600;font-size:14px;min-width:28px;height:26px;padding:0 6px;border-radius:6px;display:grid;place-items:center;background:var(--surface);color:var(--fg);border:1px solid var(--key-edge);border-bottom-width:2px}
+.have{position:absolute;top:6px;right:6px;z-index:2;font-family:var(--f-mono);font-weight:600;font-size:13px;padding:2px 7px;border-radius:6px;color:#fff;background:var(--sell)}
+.buying .have{background:var(--buy)}
+.stocking .have{background:var(--stock)}
+.face{padding:8px 9px 9px;display:grid;gap:2px;min-width:0}
+.face .nm{font-weight:600;font-size:13px;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.face .meta{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted)}
+.face .meta .money{color:var(--fg);font-weight:600}
+.face .meta .none{color:var(--warn)}
+.vtag{font-size:10px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--focus)}
+.tile.pop{animation:pop .25s ease-out}
+@keyframes pop{0%{transform:scale(.96)}100%{transform:scale(1)}}
+.empty{color:var(--muted);padding:30px 0;max-width:520px}
+
+/* search */
+.sbox{display:flex;align-items:center;gap:10px;border:2px solid var(--focus);background:var(--surface);border-radius:12px;padding:6px 12px;max-width:760px}
+.sbox input{flex:1;min-width:0;border:0;outline:0;background:transparent;font:600 22px/1.3 var(--f-body);color:var(--fg);padding:8px 0}
+.sres{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:4px;max-width:760px}
+.srow{width:100%;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:12px;align-items:center;border:1px solid transparent;background:transparent;border-radius:8px;padding:9px 12px;text-align:left}
+.srow:hover{background:var(--surface)}
+.srow.hi{background:var(--surface);border-color:var(--focus)}
+.srow .dot{width:10px;height:28px;border-radius:3px;background:var(--dc)}
+.srow .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.srow .code{font-family:var(--f-mono);font-size:13px;color:var(--muted)}
+.srow .money{font-weight:600}
+
+/* deal panel */
+.deal{min-height:0;display:grid;grid-template-rows:auto 1fr auto;background:var(--surface)}
+.deal-head{display:flex;align-items:center;gap:10px;padding:12px 16px;padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
+.deal-head h3{margin:0;font-family:var(--f-display);font-size:20px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;margin-right:auto}
+.deal-body{min-height:0;overflow:auto;padding:8px 0}
+.sect{padding:6px 16px 12px;padding-right:max(16px,env(safe-area-inset-right,0px))}
+.sect-h{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 0 8px;border-bottom:2px solid var(--c);margin-bottom:6px}
+.sect-h .lbl{font-family:var(--f-display);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--c);font-size:16px}
+.sect-h small{color:var(--muted);font-weight:400;font-size:12px;font-family:var(--f-body);letter-spacing:0;text-transform:none}
+.sect-h .money{font-family:var(--f-display);font-size:20px;font-weight:700}
+.sect.active{background:color-mix(in srgb,var(--c) 7%,transparent)}
+.lines{list-style:none;margin:0;padding:0;display:grid}
+.line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.line:last-child{border-bottom:0}
+.line.last{box-shadow:inset 3px 0 0 var(--focus);padding-left:8px}
+.qty{display:flex;align-items:center;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.qty button{border:0;background:var(--sunk);width:28px;height:30px;font-weight:600}
+.qty span{min-width:26px;text-align:center;font-family:var(--f-mono);font-weight:600}
+.line .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.line small{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:12px;flex-wrap:wrap}
+.line .code{font-family:var(--f-mono)}
+.foil{font-size:10px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:4px;border:1px solid var(--focus);color:var(--focus);background:transparent}
+.foil.off{border-color:var(--line);color:var(--muted)}
+.lp{display:grid;justify-items:end;gap:2px}
+.lp .tot{font-weight:600}
+.pbtn{border:1px dashed transparent;background:transparent;padding:1px 4px;border-radius:4px;font-size:12px;color:var(--muted)}
+.pbtn:hover{border-color:var(--key-edge)}
+.pbtn.none{color:var(--warn);border-color:var(--warn)}
+.pbtn.manual{color:var(--focus)}
+.pin{width:72px;font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--focus);border-radius:4px;background:var(--surface);color:var(--fg);text-align:right}
+.x{border:0;background:transparent;color:var(--muted);font-size:18px;width:26px;height:26px;border-radius:6px}
+.x:hover{background:var(--sunk);color:var(--fg)}
+.nolines{color:var(--muted);font-size:13px;padding:6px 0}
+.face .meta.fo{font-size:11px}
+.up{color:var(--sell)} .down{color:var(--buy)}
+.chg{font-size:10px;font-weight:700;margin-left:4px;white-space:nowrap}
+.srow .money small.chg{display:inline}
+.tile.out{opacity:.55}
+.sfb{color:var(--warn);font-size:13px;padding:4px 12px}
+.face .left{color:var(--fg);font-weight:600}
+.srow .nm .vtag{margin-left:4px}
+.stocktog{border:1px solid var(--sell);color:var(--sell);background:var(--surface);border-radius:999px;padding:4px 10px;font-weight:600;font-size:13px}
+.stocktog[aria-pressed="false"]{border-color:var(--line);color:var(--muted)}
+.chk summary{cursor:pointer;font-weight:600;padding:4px 0}
+.chk p{margin:6px 0 0}
+.chk ul{margin:6px 0 0;padding-left:18px;font-size:13px;color:var(--muted);max-height:220px;overflow:auto}
+.cnd{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:4px;border:1px solid var(--warn);color:var(--warn);background:transparent}
+.cnd.off{border-color:var(--line);color:var(--muted)}
+.opts2{display:flex;flex-wrap:wrap;gap:8px}
+.opts2:empty{display:none}
+.mini{display:inline-flex;align-items:center;gap:2px;border:1px solid var(--line);border-radius:999px;padding:2px;background:var(--surface);font-size:12px}
+.mini>span{padding:0 6px;color:var(--muted)}
+.mini button{border:0;background:transparent;border-radius:999px;padding:5px 10px;font-weight:600;font-size:12px}
+.mini button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.condgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.condgrid label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:600}
+.condgrid small{display:block;font-weight:400;color:var(--muted);font-size:11px}
+.condgrid input{width:64px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+@media (max-width:860px){.deal:not(.open) .opts2{display:none}}
+.irow .ea{color:var(--fg);font-weight:600}
+.irow .alt{color:var(--muted)}
+.rar{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
+.rar.r2{border-color:var(--mind);color:var(--mind)} .rar.r3{border-color:var(--chaos);color:var(--chaos)} .rar.r4,.rar.r5{border-color:var(--order);color:var(--order)}
+.lottog{margin-left:auto;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;color:var(--muted)}
+.lottog:hover{border-color:var(--key-edge)}
+.lottog[aria-pressed="true"]{background:var(--c);border-color:var(--c);color:#fff}
+.lotbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:2px 0 10px;font-size:12px;color:var(--muted)}
+.lotbtn{border:1px dashed var(--c);background:transparent;border-radius:7px;padding:5px 10px;font-weight:600;font-size:15px;color:var(--fg)}
+.lotbtn.fixed{border-style:solid;background:color-mix(in srgb,var(--c) 10%,transparent)}
+.lotbar .pin{width:110px;font-size:15px;padding:5px 8px}
+.deal-foot{border-top:1px solid var(--line);padding:12px 16px;padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:10px;background:var(--sunk)}
+.net{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.net .who{font-weight:600}
+.net .who small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.net .money{font-family:var(--f-display);font-size:38px;font-weight:700;line-height:1}
+.net.pos .money{color:var(--sell)} .net.neg .money{color:var(--buy)}
+.actions{display:grid;grid-template-columns:1fr auto;gap:8px}
+.primary{border:0;border-radius:10px;padding:12px 14px;font-weight:600;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:10px}
+.primary kbd{background:transparent;color:inherit;border-color:currentColor;opacity:.8}
+.primary.confirm{background:var(--sell);color:#fff}
+.primary:disabled{opacity:.4;cursor:not-allowed}
+.secondary{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:12px 14px;font-weight:500}
+.secondary.confirm{border-color:var(--buy);color:var(--buy)}
+.warnline{font-size:12px;color:var(--warn)}
+.sheet-toggle{display:none}
+.invbar{display:grid;gap:8px;padding:12px 16px;padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line);background:var(--stock-soft)}
+.invbar label{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--fg)}
+.invbar select,.irow select,.box select,.box input[type=text]{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);min-width:0}
+.line .meta2{font-size:12px;color:var(--muted)}
+.stat{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}
+.stat b{color:var(--fg);font-variant-numeric:tabular-nums}
+.irows{list-style:none;margin:0;padding:0;display:grid}
+.irow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.irow .nm{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.irow small{display:flex;flex-wrap:wrap;gap:6px;align-items:center;color:var(--muted);font-size:12px}
+.irow select{font-size:12px;padding:3px 6px;max-width:150px}
+.listed{font-size:10px;font-weight:700;letter-spacing:.06em;padding:1px 5px;border-radius:4px;background:var(--sell-soft);color:var(--sell)}
+.locs{display:grid;gap:6px}
+.locs .lrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.locs input{width:100%}
+
+/* drawers */
+.scrim{position:fixed;inset:0;background:rgba(10,12,18,.45);z-index:30;display:flex;justify-content:flex-end}
+.drawer{width:min(560px,100%);height:100%;background:var(--surface);overflow:auto;padding-block:max(16px,env(safe-area-inset-top,0px)) max(24px,env(safe-area-inset-bottom,0px));padding-left:20px;padding-right:max(20px,env(safe-area-inset-right,0px));display:grid;align-content:start;gap:18px}
+.drawer h2{font-family:var(--f-display);font-size:28px;margin:0;letter-spacing:.03em}
+.dhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.box{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:10px}
+.box h3{margin:0;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.box p{margin:0;color:var(--muted);font-size:13px;max-width:62ch}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.field{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center}
+.field label{font-weight:500}
+.field small{display:block;color:var(--muted);font-size:12px;font-weight:400}
+.field input[type=number],.field select{width:110px;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.status{font-family:var(--f-mono);font-size:12px;color:var(--fg);background:var(--sunk);border-radius:6px;padding:8px 10px;white-space:pre-wrap;word-break:break-word}
+.setlist{display:grid;gap:6px}
+.setlist label{display:flex;gap:10px;align-items:center}
+.setlist .code{font-family:var(--f-mono);font-weight:600;min-width:44px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;align-items:center;font-size:14px}
+.keys dt{display:flex;gap:4px;flex-wrap:wrap}
+.keys dd{margin:0;color:var(--muted)}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.hist li{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;display:grid;gap:4px}
+.hist .top{display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.hist small{color:var(--muted)}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:40;background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:500;box-shadow:0 6px 24px rgba(0,0,0,.25);max-width:calc(100% - 32px)}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+@media (max-width:860px){
+  body{overflow:auto}
+  .shell{height:auto;min-height:100%}
+  .app{grid-template-columns:minmax(0,1fr)}
+  .picker{border-right:0;padding-bottom:96px}
+  .stage{overflow:visible}
+  .hint{display:none}
+  .deal{position:fixed;left:0;right:0;bottom:0;z-index:20;max-height:80%;border-top:1px solid var(--line);box-shadow:0 -8px 30px rgba(0,0,0,.18);grid-template-rows:auto 0fr auto;padding-bottom:env(safe-area-inset-bottom,0px)}
+  .deal.open{grid-template-rows:auto 1fr auto;height:80%}
+  .deal .deal-body{overflow:hidden}
+  .deal.open .deal-body{overflow:auto}
+  .deal-head{padding-left:max(16px,env(safe-area-inset-left,0px))}
+  .sheet-toggle{display:inline-flex}
+  .deal:not(.open) .actions{display:none}
+  .deal-foot{padding-left:max(16px,env(safe-area-inset-left,0px))}
+  .net .money{font-size:28px}
+  .home{grid-template-columns:1fr}
+  .invbar label{grid-template-columns:76px minmax(0,1fr)}
+  .big{min-height:110px}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+  .bar{gap:8px}
+  .ghost{padding:6px 10px}
+  .brand{font-size:19px}
+  .seg button{padding:5px 10px}
+  .seg kbd,.brand small{display:none}
+  .crumbs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-block:8px}
+  .backbtn{min-height:44px;font-size:16px;padding:8px 16px 8px 12px;background:var(--fg);color:var(--bg);border-color:var(--fg)}
+  .backbtn kbd{display:none}
+  .face .meta{flex-wrap:wrap;gap:0 6px}
+  .bar .lbl-long{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<div class="shell">
+  <header class="bar">
+    <div class="brand">Rift Till <small id="dataInfo"></small></div>
+    <div class="seg" role="group" aria-label="Adding to">
+      <button id="tSell" class="t-sell" aria-pressed="true"><span>Sell</span><kbd>S</kbd></button>
+      <button id="tBuy" class="t-buy" aria-pressed="false"><span>Buy</span><kbd>B</kbd></button>
+      <button id="tStock" class="t-stock" aria-pressed="false"><span>Stock</span><kbd>I</kbd></button>
+    </div>
+    <button class="ghost" id="openSearch" aria-label="Search cards"><span class="lbl-long">Search</span><kbd>/</kbd></button>
+    <button class="ghost" id="openPrices">Prices</button>
+    <button class="ghost" id="openHistory"><span id="showChip">Deals</span></button>
+    <button class="ghost" id="openSettings"><span class="netdot" id="netdot"></span>Settings</button>
+  </header>
+
+  <main class="app">
+    <section class="picker" aria-label="Card picker">
+      <nav class="crumbs" id="crumbs" aria-label="Steps"></nav>
+      <div class="stage" id="stage"></div>
+      <div class="hint" id="hint"></div>
+    </section>
+
+    <aside class="deal" id="deal" aria-label="Current deal">
+      <div class="deal-head">
+        <h3 id="dealTitle">Current deal</h3>
+        <button class="ghost" id="undoBtn" title="Undo (Ctrl+Z)">Undo</button>
+        <button class="ghost sheet-toggle" id="sheetToggle" aria-expanded="false">Show</button>
+      </div>
+      <div class="deal-body" id="dealBody"></div>
+      <div class="deal-foot" id="dealFoot"></div>
+    </aside>
+  </main>
+</div>
+
+<div class="scrim" id="drawer" hidden><div class="drawer" id="drawerBody" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" id="fileIn" multiple accept=".csv,.json,.txt,text/csv,application/json" hidden>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- constants ---------- */
+const API = 'https://api.riftcodex.com';
+const TCG = 'https://tcgcsv.com/tcgplayer/89'; // TCGplayer catalogue mirror, Riftbound category
+// Known TCGplayer groups (refreshed on every sync), so saved product files can be imported without the group list.
+const TCG_GROUPS = {24832:'LGC',24901:'GRFT',24819:'RAD',24861:'T12025',24698:'VEN',24560:'UNL',24519:'SFD',24552:'JDG',24344:'OGN',24439:'OGS',24528:'OPP',24343:'PR',24502:'RWB',24797:'SGN'};
+const DOMAINS = ['Fury','Body','Calm','Chaos','Mind','Order','Colourless'];
+const TYPES = ['Unit','Gear','Spell','Rune','Legend','Battlefield'];
+const PROMO_IDS = new Set(['PR','OPP','JDG']);
+const LS_DRAFT = 'riftTill.draft.v1';
+const DEFAULT_SETTINGS = { buyPct: 50, cmMult: 1, round: 0.05, buyFloor: true, hiddenSets: [], minBuy: 0, cmFig: 'trend',
+  locations: ['Unsorted'], loc: 'Unsorted', cond: 'NM', lang: 'English', listPct: 100, listMin: 0.02, locInComment: false,
+  invFromBuys: true, buyLoc: 'Unsorted', invDeductSales: true,
+  condPct: { MT: 100, NM: 100, EX: 90, GD: 80, LP: 75, PL: 60, PO: 40 }, tradePct: 65, bulkOn: false, bulkMax: 0.10, bulkRate: 0.01,
+  payBy: 'cash', shows: [], showId: null, lastBackup: '' };
+const CONDS = [['MT', 'Mint'], ['NM', 'Near Mint'], ['EX', 'Excellent'], ['GD', 'Good'], ['LP', 'Light Played'], ['PL', 'Played'], ['PO', 'Poor']];
+const LANGS = ['English', 'S-Chinese', 'French', 'German', 'Italian', 'Spanish', 'Portuguese', 'Japanese', 'Korean'];
+const CM_GAME = 22; // Riftbound on Cardmarket
+const CM_URLS = {
+  guide: `https://downloads.s3.cardmarket.com/productCatalog/priceGuide/price_guide_${CM_GAME}.json`,
+  products: `https://downloads.s3.cardmarket.com/productCatalog/productList/products_singles_${CM_GAME}.json`,
+};
+const CM_FIGS = { trend: 'Trend price', avg30: '30-day average', avg7: '7-day average', avg1: '1-day average', low: 'Lowest listing' };
+
+/* ---------- state ---------- */
+const st = {
+  cards: [], sets: [], prices: {}, phist: [], settings: { ...DEFAULT_SETTINGS }, history: [], meta: {}, cm: { guide: null, products: null, guideAt: '', productsAt: '', report: '' },
+  byCode: new Map(), bySet: new Map(),
+  draft: { sell: [], buy: [] }, last: null, undo: [], inv: [], invSession: new Set(), invFilter: { loc: '*', listed: false },
+  target: 'sell', step: 'home', prevStep: 'home', sel: { set: null, domain: null, type: null },
+  options: [], results: [], numBuf: '', numTimer: 0, q: '', hi: 0,
+  confirm: { complete: 0, clear: 0 }, drawer: null, sample: false,
+};
+
+/* ---------- storage (IndexedDB, with a memory fallback) ---------- */
+const DB = {
+  db: null,
+  async open() {
+    try {
+      this.db = await new Promise((res, rej) => {
+        const r = indexedDB.open('rift-till', 1);
+        r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('img'); };
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    } catch (e) { this.db = null; }
+  },
+  tx(store, mode, fn) {
+    if (!this.db) return Promise.resolve(null);
+    return new Promise(res => {
+      try {
+        const t = this.db.transaction(store, mode); const s = t.objectStore(store);
+        const r = fn(s);
+        t.oncomplete = () => res(r && 'result' in r ? r.result : true);
+        t.onerror = t.onabort = () => res(null);
+      } catch (e) { res(null); }
+    });
+  },
+  get(store, k) { return this.tx(store, 'readonly', s => s.get(k)); },
+  put(store, k, v) { return this.tx(store, 'readwrite', s => s.put(v, k)); },
+  clear(store) { return this.tx(store, 'readwrite', s => s.clear()); },
+  count(store) { return this.tx(store, 'readonly', s => s.count()); },
+};
+const saveTimers = {};
+function persist(key) {
+  clearTimeout(saveTimers[key]);
+  saveTimers[key] = setTimeout(() => { DB.put('kv', key, st[key]); Sync.changed(key); }, 250);
+}
+function saveDraft() {
+  try { localStorage.setItem(LS_DRAFT, JSON.stringify({ draft: st.draft, target: st.target })); } catch (e) {}
+}
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const money = v => v == null ? '—' : '£' + (Math.round(v * 100) / 100).toFixed(2);
+const domColor = d => `var(--${(d || 'colourless').toLowerCase()})`;
+const pad3 = n => String(n).padStart(3, '0');
+function normCode(raw, setFallback) {
+  if (raw == null) return null;
+  let s = String(raw).trim().toUpperCase().replace(/\s+/g, '');
+  s = s.split('/')[0];
+  let m = s.match(/^([A-Z]{2,4})[-_]?0*(\d{1,4})([A-Z*]{0,2})$/);
+  if (m) return `${m[1]}-${pad3(m[2])}${m[3]}`;
+  m = s.match(/^0*(\d{1,4})([A-Z*]{0,2})$/);
+  if (m && setFallback) return `${String(setFallback).toUpperCase()}-${pad3(m[1])}${m[2]}`;
+  return null;
+}
+function typeCat(t) {
+  const s = String(t || '').toLowerCase();
+  if (s.includes('legend')) return 'Legend';
+  if (s.includes('battlefield')) return 'Battlefield';
+  if (s.includes('rune')) return 'Rune';
+  if (s.includes('gear') || s.includes('equipment')) return 'Gear';
+  if (s.includes('spell')) return 'Spell';
+  if (s.includes('unit') || s.includes('champion')) return 'Unit';
+  return t ? 'Other' : 'Other';
+}
+function domName(d) {
+  const s = String(d || '').toLowerCase();
+  const hit = DOMAINS.find(x => x.toLowerCase() === s);
+  if (hit) return hit;
+  if (!s || s.startsWith('colo')) return 'Colourless';
+  return d;
+}
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, msg.length > 70 ? 4500 : 1800);
+}
+function fmtDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso); if (isNaN(d)) return '';
+  return d.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+}
+
+/* ---------- card index ---------- */
+function indexCards() {
+  st.byCode = new Map(); st.bySet = new Map();
+  for (const c of st.cards) {
+    c.key = (c.name + ' ' + c.code).toLowerCase();
+    st.byCode.set(c.code, c);
+    if (!st.bySet.has(c.set)) st.bySet.set(c.set, []);
+    st.bySet.get(c.set).push(c);
+  }
+  for (const arr of st.bySet.values()) arr.sort((a, b) => a.num - b.num || a.code.localeCompare(b.code));
+  // sets that have cards but no set record
+  for (const id of st.bySet.keys()) if (!st.sets.find(s => s.id === id)) { const c0 = st.bySet.get(id)[0]; st.sets.push({ id, name: c0.setLabel || id, date: '', count: st.bySet.get(id).length, promo: PROMO_IDS.has(id) }); }
+  for (const s of st.sets) s.count = (st.bySet.get(s.id) || []).length || s.count || 0;
+}
+function orderedSets() {
+  const main = st.sets.filter(s => !s.promo).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999') || b.count - a.count);
+  const promo = st.sets.filter(s => s.promo).sort((a, b) => (a.date || '').localeCompare(b.date || '') || b.count - a.count);
+  return [...main, ...promo];
+}
+const visibleSets = () => orderedSets().filter(s => !st.settings.hiddenSets.includes(s.id) && (st.bySet.get(s.id) || []).length);
+
+/* ---------- pricing ---------- */
+function roundPrice(v, kind) {
+  const step = Number(st.settings.round) || 0.01;
+  const cents = v / step;
+  const r = (kind === 'buy' && st.settings.buyFloor) ? Math.floor(cents + 1e-9) : Math.round(cents);
+  return Math.max(0, Math.round(r * step * 100) / 100);
+}
+// Riftbound prints Rare, Epic and Showcase cards only in foil; commons and uncommons come in both.
+// A card is also treated as foil-only when Cardmarket has only ever recorded foil sales for it.
+function isFoilRarity(code) { const r = rarityRank(code); return r >= 2 && r <= 4; }
+function isFoilOnly(code) { return isFoilRarity(code) || !!(st.prices[code] && st.prices[code].foilOnly); }
+const effFoil = o => !!o.foil || isFoilOnly(o.code);
+function basePrice(code, foil) {
+  if (!foil && isFoilOnly(code)) foil = true;
+  const p = st.prices[code] || {};
+  let sell = foil ? (p.sellFoil ?? p.sell) : p.sell, src = 'list';
+  if (sell == null) {
+    const cm = foil ? (p.cmFoil ?? p.cm) : p.cm;
+    if (cm != null) { sell = cm * (Number(st.settings.cmMult) || 1); src = 'CM'; }
+  }
+  const buy = foil ? (p.buyFoil ?? p.buy) : p.buy;
+  return { sell, buy, src };
+}
+function condPct(cond) { const t = st.settings.condPct || DEFAULT_SETTINGS.condPct; const v = t[cond || 'NM']; return v == null || isNaN(+v) ? 100 : +v; }
+function priceFor(code, foil, list, o = {}) {
+  const S = st.settings, b = basePrice(code, foil), cp = condPct(o.cond) / 100;
+  if (list === 'sell') return b.sell == null ? { v: null, src: 'none' } : { v: roundPrice(b.sell * cp, 'sell'), src: b.src };
+  if (S.bulkOn && !foil && rarityRank(code) <= 1 && (b.sell == null || b.sell * cp < (Number(S.bulkMax) || 0))) return { v: Math.round((Number(S.bulkRate) || 0) * 1000) / 1000, src: 'bulk' };
+  const trade = !!o.trade, pct = trade ? Number(S.tradePct) || 0 : Number(S.buyPct) || 0;
+  if (b.buy != null) return { v: roundPrice(b.buy * cp * (trade ? pct / Math.max(1, Number(S.buyPct) || 1) : 1), 'buy'), src: trade ? 'trade' : 'list' };
+  if (b.sell == null) return { v: null, src: 'none' };
+  let v = roundPrice(b.sell * cp * pct / 100, 'buy');
+  if (S.minBuy && v < S.minBuy) v = S.minBuy;
+  return { v, src: pct + '%' };
+}
+function lineUnit(line, list) {
+  if (line.price != null) return { v: line.price, src: 'manual' };
+  return priceFor(line.code, line.foil, list, { cond: line.cond || 'NM', trade: list === 'buy' && !!st.draft.trade });
+}
+function lotOf(list) { return (st.draft.lots && st.draft.lots[list]) || null; }
+function totals() {
+  const out = {};
+  for (const list of ['sell', 'buy']) {
+    let sum = 0, qty = 0, missing = 0;
+    for (const l of st.draft[list]) { const u = lineUnit(l, list); qty += l.qty; if (u.v == null) missing += l.qty; else sum += u.v * l.qty; }
+    const cardSum = Math.round(sum * 100) / 100, lot = lotOf(list);
+    out[list] = lot && lot.price != null
+      ? { sum: lot.price, qty, missing: 0, cardSum, lot: true, fixed: true }
+      : { sum: cardSum, qty, missing, cardSum, lot: !!lot, fixed: false };
+  }
+  out.net = Math.round((out.sell.sum - out.buy.sum) * 100) / 100;
+  return out;
+}
+
+/* ---------- deal mutations ---------- */
+function snapshot() { st.undo.push(JSON.stringify({ d: st.draft, l: st.last, i: st.inv })); if (st.undo.length > 25) st.undo.shift(); }
+function undo() {
+  const s = st.undo.pop(); if (!s) { toast('Nothing to undo'); return; }
+  const o = JSON.parse(s); st.draft = o.d; st.last = o.l; if (o.i) { st.inv = o.i; persist('inv'); } saveDraft(); renderDeal(); refreshTiles(); toast('Undone');
+}
+const lcond = l => l.cond || 'NM';
+function findLine(list, code, foil, cond = 'NM') { return st.draft[list].find(l => l.code === code && !!l.foil === !!foil && lcond(l) === cond); }
+function addCard(card, foil = false, cond = 'NM') {
+  if (isFoilOnly(card.code)) foil = true;
+  if (st.target === 'stock') return addStock(card, foil);
+  snapshot();
+  const list = st.target;
+  let line = findLine(list, card.code, foil, cond);
+  if (line) line.qty++;
+  else { line = { code: card.code, name: card.name, set: card.set, qty: 1, foil: !!foil, cond, price: null }; st.draft[list].push(line); }
+  st.last = { list, code: card.code, foil: !!foil, cond };
+  saveDraft(); renderDeal(); refreshTiles(card.code);
+  const u = lineUnit(line, list);
+  toast(`${list === 'sell' ? 'Sell' : 'Buy'}: ${card.name}${foil ? ' (foil)' : ''} ×${line.qty}  ${lotOf(list) ? 'lot ' + money(totals()[list].sum) : u.v == null ? 'no price' : money(u.v)}`);
+}
+function lastLine() { return st.last && st.last.list !== 'stock' ? findLine(st.last.list, st.last.code, st.last.foil, st.last.cond || 'NM') : null; }
+function bumpLine(list, code, foil, d, cond = 'NM') {
+  const line = findLine(list, code, foil, cond); if (!line) return;
+  snapshot();
+  line.qty += d;
+  const same = st.last && st.last.list === list && st.last.code === code && st.last.foil === !!foil && (st.last.cond || 'NM') === cond;
+  if (line.qty <= 0) { st.draft[list] = st.draft[list].filter(l => l !== line); if (same) st.last = null; }
+  else st.last = { list, code, foil: !!foil, cond };
+  saveDraft(); renderDeal(); refreshTiles();
+}
+function bumpLast(d) {
+  if (st.last && st.last.list === 'stock') return bumpStock(st.last.id, d);
+  const l = lastLine(); if (!l) { toast('Add a card first'); return; } bumpLine(st.last.list, l.code, l.foil, d, lcond(l));
+}
+function foilLast() {
+  if (st.last && st.last.list === 'stock') return foilStock(st.last.id);
+  const l = lastLine(); if (l) toggleFoil(st.last.list, l.code, l.foil, false, lcond(l)); else toast('Add a card first');
+}
+function condLast() {
+  if (st.last && st.last.list === 'stock') { toast('Stock takes the condition set in the panel'); return; }
+  const l = lastLine(); if (l) cycleCond(st.last.list, l.code, l.foil, lcond(l)); else toast('Add a card first');
+}
+// Moves one copy between the normal and foil lines (all copies with Shift), so 3 copies can be 2 normal + 1 foil.
+function toggleFoil(list, code, foil, all = false, cond = 'NM') {
+  if (isFoilOnly(code)) { toast('This card is only printed in foil'); return; }
+  const line = findLine(list, code, foil, cond); if (!line) return;
+  snapshot();
+  const to = !foil, n = all ? line.qty : 1, arr = st.draft[list];
+  let other = findLine(list, code, to, cond);
+  if (!other) { other = { code, name: line.name, set: line.set, qty: 0, foil: to, cond, price: null }; arr.splice(arr.indexOf(line) + 1, 0, other); }
+  other.qty += n; line.qty -= n;
+  if (line.qty <= 0) st.draft[list] = arr.filter(l => l !== line);
+  st.last = { list, code, foil: to, cond };
+  saveDraft(); renderDeal();
+  const cnt = f => st.draft[list].filter(l => l.code === code && !!l.foil === f).reduce((a, l) => a + l.qty, 0);
+  const f = cnt(true), nf = cnt(false);
+  toast(f && nf ? `${line.name}: ${nf} normal, ${f} foil` : to ? 'Marked foil' : 'Marked non-foil');
+}
+function removeLine(list, code, foil, cond = 'NM') {
+  snapshot();
+  st.draft[list] = st.draft[list].filter(l => !(l.code === code && !!l.foil === !!foil && lcond(l) === cond));
+  if (st.last && st.last.code === code && st.last.list === list) st.last = null;
+  saveDraft(); renderDeal(); refreshTiles();
+}
+function setManualPrice(list, code, foil, cond, val) {
+  const line = findLine(list, code, foil, cond); if (!line) return;
+  snapshot();
+  const v = String(val).replace(/[£,\s]/g, '');
+  line.price = v === '' ? null : Math.max(0, Math.round(parseFloat(v) * 100) / 100);
+  if (line.price != null && isNaN(line.price)) line.price = null;
+  saveDraft(); renderDeal();
+}
+/* ---------- lot pricing: one figure for a whole side of the deal ---------- */
+function toggleLot(list) {
+  snapshot();
+  if (!st.draft.lots) st.draft.lots = {};
+  if (st.draft.lots[list]) delete st.draft.lots[list]; else st.draft.lots[list] = { price: null };
+  saveDraft(); renderDeal();
+  toast(lotOf(list) ? 'Priced as one lot. Tap the figure to set your own' : 'Back to card-by-card prices');
+}
+function setLotPrice(list, val) {
+  const lot = lotOf(list); if (!lot) return;
+  snapshot();
+  const s = String(val).replace(/[£,\s]/g, ''), v = parseFloat(s);
+  lot.price = s === '' || isNaN(v) ? null : Math.max(0, Math.round(v * 100) / 100);
+  saveDraft(); renderDeal();
+}
+function editLot(list) {
+  const btn = document.querySelector(`.lotbtn[data-list="${list}"]`); if (!btn) return;
+  const start = totals()[list].sum.toFixed(2);
+  const inp = document.createElement('input');
+  inp.className = 'pin'; inp.inputMode = 'decimal'; inp.id = 'lot-' + list; inp.value = start;
+  inp.setAttribute('aria-label', 'Price for the whole lot in pounds');
+  btn.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = save => { if (done) return; done = true; if (save && inp.value.trim() !== start) setLotPrice(list, inp.value); else renderDeal(); };
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    e.stopPropagation();
+  });
+  inp.addEventListener('blur', () => finish(true));
+}
+// Shares a lot total across its lines (in pence, weighted by card value) so history and exports still add up.
+function spreadLot(rows, total) {
+  const P = Math.round(total * 100);
+  let w = rows.map(r => r.total || 0), W = w.reduce((a, b) => a + b, 0);
+  if (!W) { w = rows.map(r => r.qty); W = w.reduce((a, b) => a + b, 0); }
+  const raw = w.map(x => P * x / W), base = raw.map(Math.floor);
+  let left = P - base.reduce((a, b) => a + b, 0);
+  raw.map((x, i) => [x - base[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { base[i]++; left--; } });
+  rows.forEach((r, i) => { r.total = base[i] / 100; r.unit = Math.round(base[i] / r.qty * 100) / 10000; r.src = 'lot'; });
+}
+function completeDeal() {
+  const t = totals();
+  if (!t.sell.qty && !t.buy.qty) { toast('The deal is empty'); return; }
+  if (Date.now() - st.confirm.complete > 3500) { st.confirm.complete = Date.now(); renderDeal(); setTimeout(renderDeal, 3600); return; }
+  st.confirm.complete = 0;
+  const now = new Date();
+  const id = 'D' + now.toISOString().slice(0, 19).replace(/[-:T]/g, '') + uid().slice(-3);
+  const freeze = list => {
+    const rows = st.draft[list].map(l => { const u = lineUnit(l, list); return { code: l.code, name: l.name, set: l.set, qty: l.qty, foil: !!l.foil, cond: lcond(l), unit: u.v, src: u.src, total: u.v == null ? null : Math.round(u.v * l.qty * 100) / 100 }; });
+    if (lotOf(list) && rows.length) spreadLot(rows, t[list].sum);
+    return rows;
+  };
+  const sh = activeShow();
+  const rec = { id, at: now.toISOString(), sell: freeze('sell'), buy: freeze('buy'), totals: { sell: t.sell.sum, buy: t.buy.sum, net: t.net }, lots: { sell: !!lotOf('sell'), buy: !!lotOf('buy') }, payBy: payBy(), trade: !!st.draft.trade, showId: sh ? sh.id : null };
+  snapshot();
+  const notes = stockFromDeal(rec.sell, rec.buy);
+  st.history.unshift(rec);
+  if (st.history.length > 500) st.history.length = 500;
+  persist('history');
+  st.draft = { sell: [], buy: [] }; st.last = null; saveDraft();
+  goHome(); renderDeal(); renderHeader();
+  toast(`Deal saved — ${t.net >= 0 ? 'they paid ' + money(t.net) : 'you paid ' + money(-t.net)}${notes.length ? '. ' + notes.join('; ') : ''}`);
+}
+function clearDeal() {
+  if (Date.now() - st.confirm.clear > 3500) { st.confirm.clear = Date.now(); renderDeal(); setTimeout(renderDeal, 3600); return; }
+  st.confirm.clear = 0; snapshot();
+  st.draft = { sell: [], buy: [] }; st.last = null; saveDraft(); renderDeal(); refreshTiles(); toast('Deal cleared — Ctrl+Z to bring it back');
+}
+
+/* ---------- stock / inventory ---------- */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const invKey = x => [x.code, effFoil(x) ? 1 : 0, x.cond, x.lang, x.loc].join('|');
+const cardValue = (code, foil, cond) => priceFor(code, foil, 'sell', { cond }).v;
+function putStock(proto, qty, name, set, cost = null, costN = 0) {
+  const k = invKey(proto);
+  let row = st.inv.find(x => !x.listed && invKey(x) === k);
+  if (!row) { row = { id: uid(), name, set, qty: 0, added: new Date().toISOString(), listed: null, ...proto }; st.inv.push(row); }
+  if (cost != null && costN > 0) { const n0 = row.costN || 0; row.cost = Math.round((((row.cost || 0) * n0) + cost * costN) / (n0 + costN) * 10000) / 10000; row.costN = n0 + costN; }
+  row.qty += qty;
+  return row;
+}
+function addStock(card, foil = false) {
+  if (isFoilOnly(card.code)) foil = true;
+  snapshot();
+  const S = st.settings;
+  const row = putStock({ code: card.code, foil: !!foil, cond: S.cond, lang: S.lang, loc: S.loc }, 1, card.name, card.set);
+  st.invSession.add(row.id);
+  st.last = { list: 'stock', id: row.id };
+  persist('inv'); renderDeal(); refreshTiles();
+  toast(`Stock: ${card.name}${foil ? ' (foil)' : ''} ×${row.qty} → ${row.loc}`);
+}
+const invRow = id => st.inv.find(x => x.id === id);
+function afterStockChange() { persist('inv'); renderDeal(); refreshTiles(); if (st.drawer === 'inventory') renderDrawer(); }
+function bumpStock(id, d) {
+  const row = invRow(id); if (!row) { toast('Add a card first'); return; }
+  snapshot(); row.qty += d; if ((row.costN || 0) > row.qty) row.costN = Math.max(0, row.qty);
+  if (row.qty <= 0) { st.inv = st.inv.filter(x => x !== row); if (st.last && st.last.id === id) st.last = null; }
+  else st.last = { list: 'stock', id };
+  afterStockChange();
+}
+function removeStock(id) {
+  const row = invRow(id); if (!row) return;
+  snapshot(); st.inv = st.inv.filter(x => x !== row); if (st.last && st.last.id === id) st.last = null;
+  afterStockChange();
+}
+function foilStock(id, all = false) {
+  const row = invRow(id); if (!row) { toast('Add a card first'); return; }
+  if (isFoilOnly(row.code)) { toast('This card is only printed in foil'); return; }
+  snapshot();
+  const n = all ? row.qty : 1, to = !row.foil, kn = Math.min(n, row.costN || 0);
+  row.qty -= n; if (kn) row.costN -= kn;
+  const nr = putStock({ code: row.code, foil: to, cond: row.cond, lang: row.lang, loc: row.loc }, n, row.name, row.set, kn ? row.cost : null, kn);
+  if (st.invSession.has(row.id)) st.invSession.add(nr.id);
+  if (row.qty <= 0) st.inv = st.inv.filter(x => x !== row);
+  st.last = { list: 'stock', id: nr.id };
+  afterStockChange();
+  toast(row.qty > 0 ? `${row.name}: ${to ? row.qty + ' normal, ' + nr.qty + ' foil' : nr.qty + ' normal, ' + row.qty + ' foil'}` : to ? 'Marked foil' : 'Marked non-foil');
+}
+function moveStock(id, loc) { const row = invRow(id); if (!row) return; snapshot(); row.loc = loc; afterStockChange(); }
+function invStats(rows = st.inv) {
+  let cards = 0, value = 0, unlisted = 0, unpriced = 0, cost = 0, costed = 0;
+  for (const x of rows) {
+    cards += x.qty; if (!x.listed) unlisted += x.qty;
+    const v = cardValue(x.code, x.foil, x.cond); if (v == null) unpriced += x.qty; else value += v * x.qty;
+    if (x.costN) { cost += x.cost * x.costN; costed += x.costN; }
+  }
+  return { cards, value: Math.round(value * 100) / 100, unlisted, unpriced, cost: Math.round(cost * 100) / 100, costed };
+}
+/* rarity and foil helpers */
+const RAR = ['common', 'uncommon', 'rare', 'epic', 'showcase', 'promo'];
+function rarityRank(code) { const r = String((st.byCode.get(code) || {}).rarity || '').toLowerCase(); const i = RAR.findIndex(x => r.startsWith(x)); return i < 0 ? 9 : i; }
+function foilKnown(code) { const p = st.prices[code] || {}; return p.sellFoil != null || p.cmFoil != null || p.buyFoil != null; }
+// Commons and uncommons come in both finishes, so show both prices for them.
+function dualFoil(code) { return rarityRank(code) <= 1 && foilKnown(code); }
+function rarTag(code) { const r = rarityRank(code); return r === 9 ? '' : `<span class="rar r${r}" title="${esc(RAR[r])}">${'CURESP'[r]}</span>`; }
+function priceTags(code, foil, cond) {
+  let s = `<span class="ea">${money(cardValue(code, foil, cond))} ea${chgTag(code, foil)}</span>`;
+  if (dualFoil(code)) s += `<span class="alt">${foil ? 'normal' : 'foil'} ${money(cardValue(code, !foil, cond))}</span>`;
+  return s;
+}
+function costTag(x) { return x.costN ? `<span class="alt">paid ${money(x.cost)}${x.costN < x.qty ? ` for ${x.costN}` : ''}</span>` : ''; }
+function foilMatch(x) { const f = st.settings.invFoil || 'all'; return f === 'all' || (f === 'foil' ? effFoil(x) : !effFoil(x)); }
+const INV_SORTS = { loc: 'Location, then set number', 'price-desc': 'Price, highest first', 'price-asc': 'Price, lowest first', 'value-desc': 'Total value (price × qty)', rarity: 'Rarity, highest first', foil: 'Foils first', name: 'Name A–Z' };
+function sortInv(rows) {
+  const val = x => cardValue(x.code, x.foil);
+  const name = (a, b) => a.name.localeCompare(b.name) || a.code.localeCompare(b.code);
+  const hi = (a, b) => (val(b) ?? -1) - (val(a) ?? -1);
+  const rr = x => { const r = rarityRank(x.code); return r === 9 ? -1 : r; };
+  const cmp = {
+    loc: (a, b) => a.loc.localeCompare(b.loc) || a.code.localeCompare(b.code),
+    'price-desc': (a, b) => hi(a, b) || name(a, b),
+    'price-asc': (a, b) => (val(a) ?? 1e9) - (val(b) ?? 1e9) || name(a, b),
+    'value-desc': (a, b) => ((val(b) ?? 0) * b.qty) - ((val(a) ?? 0) * a.qty) || name(a, b),
+    rarity: (a, b) => rr(b) - rr(a) || hi(a, b) || name(a, b),
+    foil: (a, b) => (effFoil(b) ? 1 : 0) - (effFoil(a) ? 1 : 0) || hi(a, b) || name(a, b),
+    name,
+  }[st.settings.invSort || 'loc'];
+  return rows.sort(cmp);
+}
+function invRowHTML(x, full) {
+  const v = cardValue(x.code, x.foil), k = `data-inv="${esc(x.id)}"`;
+  return `<li class="${full ? 'irow' : 'line'} ${!full && st.last && st.last.id === x.id ? 'last' : ''}">
+    <span class="qty"><button ${k} data-act="inv-dec" aria-label="One fewer">−</button><span class="num">${x.qty}</span><button ${k} data-act="inv-inc" aria-label="One more">+</button></span>
+    <span style="min-width:0"><span class="nm" title="${esc(x.name)}">${esc(x.name)}</span>
+      <small><span class="code">${esc(x.code)}</span>${full ? rarTag(x.code) : ''}<span>${esc(x.cond)} · ${esc(x.lang)}</span>
+      ${isFoilOnly(x.code) ? '<span class="foil" title="Only printed in foil">FOIL</span>' : ''}<button ${isFoilOnly(x.code) ? 'hidden' : ''} class="foil ${x.foil ? '' : 'off'}" ${k} data-act="inv-foil" title="${x.qty > 1 ? `Make one copy ${x.foil ? 'non-foil' : 'foil'} (Shift-click for all ${x.qty})` : 'Toggle foil'}">${x.foil ? 'FOIL' : x.qty > 1 ? '+1 foil' : '+ foil'}</button>
+      ${x.listed ? '<span class="listed">LISTED</span>' : ''}${full ? priceTags(x.code, x.foil, x.cond) + costTag(x) : ''}
+      ${full ? `<select data-inv-loc="${esc(x.id)}" aria-label="Move ${esc(x.name)} to">${st.settings.locations.map(l => `<option ${l === x.loc ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<span>in ${esc(x.loc)}</span>`}
+      </small></span>
+    <span class="lp"><span class="tot money num">${v == null ? '—' : money(v * x.qty)}</span><button class="x" ${k} data-act="inv-rm" aria-label="Remove ${esc(x.name)}">×</button></span>
+  </li>`;
+}
+function renderStock() {
+  const S = st.settings;
+  const session = st.inv.filter(x => st.invSession.has(x.id)).reverse();
+  const ss = invStats(session), all = invStats();
+  const opt = (arr, cur) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  $('dealBody').innerHTML = `<div class="invbar">
+      <label for="invLoc">Location<select id="invLoc">${opt(S.locations.map(l => [l, l]), S.loc)}<option value="__new">+ New location…</option></select></label>
+      <label for="invCond">Condition<select id="invCond">${opt(CONDS.map(([c, n]) => [c, `${c} · ${n}`]), S.cond)}</select></label>
+      <label for="invLang">Language<select id="invLang">${opt(LANGS.map(l => [l, l]), S.lang)}</select></label>
+    </div>
+    <div class="sect active" style="--c:var(--stock)">
+      <div class="sect-h"><span class="lbl">This batch <small>${ss.cards} card${ss.cards === 1 ? '' : 's'}</small></span><span class="money num">${money(ss.value)}</span></div>
+      ${session.length ? `<ul class="lines">${session.map(x => invRowHTML(x, false)).join('')}</ul>`
+        : `<p class="nolines">Cards you pick now go into <b>${esc(S.loc)}</b> as ${esc(S.cond)}, ${esc(S.lang)}. Change those above whenever you switch pile or box.</p>`}
+    </div>`;
+  $('dealFoot').innerHTML = `
+    <div class="stat"><span>Whole inventory</span><b>${all.cards.toLocaleString('en-GB')} cards · ${money(all.value)}</b></div>
+    <div class="stat"><span>Not yet listed on Cardmarket</span><b>${all.unlisted.toLocaleString('en-GB')}</b></div>
+    <div class="actions"><button class="primary" data-act="open-inv">Inventory &amp; export</button><button class="secondary" data-act="new-batch" ${session.length ? '' : 'disabled'}>New batch</button></div>`;
+  $('sheetToggle').textContent = $('deal').classList.contains('open') ? 'Hide' : 'Show';
+}
+document.addEventListener('change', e => {
+  const t = e.target, S = st.settings;
+  if (t.id === 'invLoc') {
+    if (t.value === '__new') { renderDeal(); openDrawer('inventory', 'locs'); setTimeout(() => $('newLoc')?.focus(), 60); return; }
+    S.loc = t.value; toast('Adding to ' + S.loc);
+  } else if (t.id === 'invCond') { S.cond = t.value; toast('Condition: ' + S.cond); }
+  else if (t.id === 'invLang') { S.lang = t.value; toast('Language: ' + S.lang); }
+  else return;
+  t.blur(); persist('settings'); renderDeal();
+});
+
+/* ---------- inventory drawer ---------- */
+function filteredInv() {
+  const F = st.invFilter;
+  return st.inv.filter(x => (F.loc === '*' || x.loc === F.loc) && (F.listed || !x.listed));
+}
+function renderInventoryDrawer(d) {
+  const S = st.settings, F = st.invFilter;
+  if (F.loc !== '*' && !S.locations.includes(F.loc)) F.loc = '*';
+  const rows = filteredInv();
+  const shown = sortInv(st.inv.filter(x => (F.loc === '*' || x.loc === F.loc) && foilMatch(x)));
+  const shownStats = invStats(shown);
+  const sel = invStats(rows), all = invStats();
+  const counts = {}; for (const x of st.inv) counts[x.loc] = (counts[x.loc] || 0) + x.qty;
+  const noId = rows.filter(x => !(st.prices[x.code] && st.prices[x.code].cmId)).length;
+  d.innerHTML = `<div class="dhead"><h2>Inventory</h2><button class="ghost" data-act="close">Close <kbd>Esc</kbd></button></div>
+  <section class="box"><h3>Overview</h3>
+    <div class="stat"><span>Cards in stock</span><b>${all.cards.toLocaleString('en-GB')} across ${S.locations.length} location${S.locations.length === 1 ? '' : 's'}</b></div>
+    <div class="stat"><span>Value at your sell prices</span><b>${money(all.value)}</b></div>
+    ${all.costed ? `<div class="stat"><span>Paid for stock</span><b>${money(all.cost)} for ${all.costed.toLocaleString('en-GB')} cards with a known cost</b></div>` : ''}
+    <div class="stat"><span>Not yet listed on Cardmarket</span><b>${all.unlisted.toLocaleString('en-GB')}</b></div>
+    ${all.unpriced ? `<div class="stat"><span>Cards with no price</span><b>${all.unpriced}</b></div>` : ''}
+  </section>
+  ${priceChangesHTML()}
+  <section class="box" id="sec-export"><h3>Export for Cardmarket</h3>
+    <div class="row"><select id="invF" aria-label="Location to export"><option value="*">All locations</option>${S.locations.map(l => `<option ${F.loc === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
+      <label><input type="checkbox" id="invListed" ${F.listed ? 'checked' : ''}> Include cards already listed</label></div>
+    <div class="status">${sel.cards.toLocaleString('en-GB')} cards in ${rows.length} listing${rows.length === 1 ? '' : 's'} selected.${noId ? `\n${noId} of them have no Cardmarket ID yet. Import the Cardmarket files to add IDs; until then they're matched by name, set and number.` : ''}</div>
+    <p>Cardmarket doesn't accept stock files directly. This file is in TCG PowerTools' import format, matched by Cardmarket product ID; PowerTools then lists the cards on Cardmarket. Prices are in euros.</p>
+    <div class="field"><label for="listPct">List at<small>Percent of the Cardmarket figure chosen in Settings</small></label><input type="number" id="listPct" min="1" step="1" value="${S.listPct}"></div>
+    <div class="field"><label for="listMin">Lowest price<small>Euros per card</small></label><input type="number" id="listMin" min="0" step="0.01" value="${S.listMin}"></div>
+    <div class="field"><label for="locInComment">Copy the location into the comment<small>Buyers can see comments; the location column stays private</small></label><input type="checkbox" id="locInComment" ${S.locInComment ? 'checked' : ''}></div>
+    <div class="row"><button class="primary" data-act="export-cm" ${rows.length ? '' : 'disabled'}>Export for Cardmarket</button><button class="secondary" data-act="export-inv" ${st.inv.length ? '' : 'disabled'}>Export full inventory (CSV)</button></div>
+    <p>Exported cards are marked as listed, so the next export only picks up new stock. Ctrl+Z undoes the marking.</p>
+  </section>
+  <section class="box" id="sec-stock"><h3>${F.loc === '*' ? 'All stock' : esc(F.loc)}</h3>
+    <div class="row"><select id="invSort" aria-label="Sort stock by">${Object.entries(INV_SORTS).map(([k, v]) => `<option value="${k}" ${(S.invSort || 'loc') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <select id="invFoil" aria-label="Show foil or normal">${[['all', 'Foil and normal'], ['foil', 'Foil only'], ['normal', 'Normal only']].map(([k, v]) => `<option value="${k}" ${(S.invFoil || 'all') === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <span class="num" style="color:var(--muted);font-size:13px">${shownStats.cards.toLocaleString('en-GB')} cards · ${money(shownStats.value)}</span></div>
+    ${shown.length ? `<ul class="irows">${shown.slice(0, 400).map(x => invRowHTML(x, true)).join('')}</ul>${shown.length > 400 ? `<p>Showing the first 400 of ${shown.length} rows. Pick a location above to narrow the list.</p>` : ''}`
+      : '<p>No stock here yet. Press <kbd>I</kbd> on the home screen to start adding.</p>'}
+  </section>
+  <section class="box" id="sec-locs"><h3>Storage locations</h3>
+    <div class="locs">${S.locations.map((l, i) => `<div class="lrow"><input type="text" id="loc-${i}" data-loc-i="${i}" value="${esc(l)}" aria-label="Location name"><span style="color:var(--muted);font-size:13px" class="num">${counts[l] || 0} cards</span><button class="x" data-act="loc-rm" data-loc-i="${i}" ${counts[l] || S.locations.length === 1 ? 'disabled' : ''} aria-label="Remove ${esc(l)}">×</button></div>`).join('')}</div>
+    <div class="row"><input type="text" id="newLoc" placeholder="e.g. Binder 2, OGN bulk box" aria-label="New location name" style="flex:1"><button class="secondary" data-act="loc-add">Add location</button></div>
+    <p>Edit a name to rename it everywhere. A location can be removed once it's empty.</p>
+  </section>
+  <section class="box"><h3>Deals and stock</h3>
+    <div class="field"><label for="invFromBuys">Add cards you buy to stock<small>When a deal is completed</small></label><input type="checkbox" id="invFromBuys" ${S.invFromBuys ? 'checked' : ''}></div>
+    <div class="field"><label for="buyLoc">Put bought cards in</label><select id="buyLoc">${S.locations.map(l => `<option ${l === S.buyLoc ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+    <div class="field"><label for="invDeductSales">Take sold cards out of stock<small>Only cards already in stock. It doesn't remove Cardmarket listings</small></label><input type="checkbox" id="invDeductSales" ${S.invDeductSales ? 'checked' : ''}></div>
+  </section>`;
+  d.querySelectorAll('input,select').forEach(el => el.addEventListener('change', onInvSetting));
+  const nl = d.querySelector('#newLoc'); if (nl) nl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addLocation(); } });
+}
+function onInvSetting(e) {
+  const t = e.target, S = st.settings;
+  if (t.dataset.invLoc) { moveStock(t.dataset.invLoc, t.value); return; }
+  if (t.dataset.locI != null && t.type === 'text') { renameLocation(+t.dataset.locI, t.value); return; }
+  if (t.id === 'newLoc') return;
+  if (t.id === 'chgPeriod') S.chgPeriod = t.value;
+  else if (t.id === 'invF') st.invFilter.loc = t.value;
+  else if (t.id === 'invListed') st.invFilter.listed = t.checked;
+  else if (t.id === 'invSort') S.invSort = t.value;
+  else if (t.id === 'invFoil') S.invFoil = t.value;
+  else if (t.type === 'checkbox') S[t.id] = t.checked;
+  else if (t.id === 'buyLoc') S.buyLoc = t.value;
+  else { const v = parseFloat(t.value); if (!isNaN(v)) S[t.id] = v; }
+  persist('settings'); renderDrawer();
+}
+function cycleLoc(d) {
+  const S = st.settings, L = S.locations, i = Math.max(0, L.indexOf(S.loc));
+  S.loc = L[(i + d + L.length) % L.length]; persist('settings'); renderDeal(); toast('Adding to ' + S.loc);
+}
+function addLocation() {
+  const S = st.settings, inp = $('newLoc'); const name = (inp && inp.value || '').trim();
+  if (!name) return;
+  if (S.locations.includes(name)) { toast('That location already exists'); return; }
+  S.locations.push(name); S.loc = name; persist('settings');
+  renderDrawer(); renderDeal(); toast(`Added ${name}. New stock now goes there.`);
+}
+function renameLocation(i, name) {
+  const S = st.settings, old = S.locations[i]; name = name.trim();
+  if (!name || name === old) { renderDrawer(); return; }
+  if (S.locations.includes(name)) { toast('A location with that name already exists'); renderDrawer(); return; }
+  S.locations[i] = name;
+  for (const x of st.inv) if (x.loc === old) x.loc = name;
+  if (S.loc === old) S.loc = name; if (S.buyLoc === old) S.buyLoc = name; if (st.invFilter.loc === old) st.invFilter.loc = name;
+  persist('settings'); persist('inv'); renderDrawer(); renderDeal();
+}
+function removeLocation(i) {
+  const S = st.settings, name = S.locations[i];
+  if (S.locations.length === 1 || st.inv.some(x => x.loc === name)) return;
+  S.locations.splice(i, 1);
+  if (S.loc === name) S.loc = S.locations[0]; if (S.buyLoc === name) S.buyLoc = S.locations[0];
+  persist('settings'); renderDrawer(); renderDeal();
+}
+function cmListPrice(code, foil) {
+  const p = st.prices[code] || {}, S = st.settings;
+  let v = foil ? (p.cmFoil ?? p.cm) : p.cm;
+  if (v != null) v = v * (Number(S.listPct) || 100) / 100;
+  else { const sell = foil ? (p.sellFoil ?? p.sell) : p.sell; if (sell != null) v = sell / (Number(S.cmMult) || 1); }
+  if (v == null) return '';
+  return Math.max(Number(S.listMin) || 0, Math.round(v * 100) / 100).toFixed(2);
+}
+async function exportCardmarket() {
+  const S = st.settings, rows = filteredInv();
+  if (!rows.length) { toast('Nothing to export'); return; }
+  const setName = id => (st.sets.find(x => x.id === id) || {}).name || id;
+  const out = [['cardmarketId', 'quantity', 'name', 'set', 'cn', 'condition', 'language', 'isPlayset', 'isFirstEd', 'isReverseHolo', 'isSigned', 'price', 'comment', 'location']];
+  for (const x of rows) {
+    const c = st.byCode.get(x.code) || {}, p = st.prices[x.code] || {};
+    out.push([p.cmId ?? '', x.qty, c.name || x.name, setName(x.set), c.num || parseInt(String(x.code).split('-')[1], 10) || '', x.cond, x.lang,
+      'false', 'false', effFoil(x) ? 'true' : 'false', 'false', cmListPrice(x.code, effFoil(x)), S.locInComment ? x.loc : '', x.loc]);
+  }
+  const now = new Date().toISOString();
+  const ok = await saveFile(`cardmarket-listing-${now.slice(0, 10)}.csv`, out.map(x => x.map(csvCell).join(',')).join('\r\n'));
+  if (!ok) return;
+  snapshot();
+  for (const x of rows) x.listed = now;
+  persist('inv'); renderDeal(); if (st.drawer) renderDrawer();
+  toast(`Exported ${rows.length} listings and marked them as listed`);
+}
+function inventoryCSV() {
+  const out = [['code', 'set', 'name', 'variant', 'foil', 'condition', 'language', 'location', 'quantity', 'unit_value_gbp', 'unit_cost_gbp', 'cardmarket_id', 'added_at', 'listed_at']];
+  const rows = [...st.inv].sort((a, b) => a.loc.localeCompare(b.loc) || a.code.localeCompare(b.code));
+  for (const x of rows) {
+    const c = st.byCode.get(x.code) || {}, v = cardValue(x.code, x.foil);
+    out.push([x.code, x.set, x.name, c.variant || '', effFoil(x) ? 'Y' : 'N', x.cond, x.lang, x.loc, x.qty, v == null ? '' : v.toFixed(2), x.costN ? x.cost.toFixed(2) : '', (st.prices[x.code] || {}).cmId ?? '', x.added, x.listed || '']);
+  }
+  return out.map(x => x.map(csvCell).join(',')).join('\r\n');
+}
+function stockFromDeal(sell, buy) {
+  const S = st.settings, notes = [];
+  if (S.invFromBuys && buy.length) {
+    let n = 0;
+    for (const l of buy) { putStock({ code: l.code, foil: !!l.foil, cond: l.cond || 'NM', lang: S.lang, loc: S.buyLoc }, l.qty, l.name, l.set, l.unit, l.unit == null ? 0 : l.qty); n += l.qty; }
+    notes.push(`${n} bought card${n === 1 ? '' : 's'} added to ${S.buyLoc}`);
+  }
+  if (S.invDeductSales && sell.length) {
+    let taken = 0, wasListed = 0;
+    for (const l of sell) {
+      let need = l.qty, cTot = 0, cN = 0;
+      const lc = l.cond || 'NM', rank = x => (x.cond === lc ? 0 : 2) + (x.listed ? 1 : 0);
+      const rows = st.inv.filter(x => x.code === l.code && effFoil(x) === effFoil(l)).sort((a, b) => rank(a) - rank(b));
+      for (const x of rows) {
+        if (!need) break;
+        const t = Math.min(need, x.qty), kn = Math.min(t, x.costN || 0);
+        if (kn) { cTot += x.cost * kn; cN += kn; x.costN -= kn; }
+        x.qty -= t; need -= t; taken += t; if (x.listed) wasListed += t;
+      }
+      if (cN) { l.cost = Math.round(cTot / cN * 10000) / 10000; l.costN = cN; }
+    }
+    st.inv = st.inv.filter(x => x.qty > 0);
+    if (taken) notes.push(`${taken} sold card${taken === 1 ? '' : 's'} taken out of stock` + (wasListed ? ` (${wasListed} listed on Cardmarket — remove ${wasListed === 1 ? 'that listing' : 'those listings'})` : ''));
+  }
+  if (notes.length) persist('inv');
+  return notes;
+}
+
+/* ---------- navigation ---------- */
+function setTarget(t) { st.target = t; saveDraft(); renderHeader(); renderCrumbs(); renderDeal(); if (st.step === 'grid' || st.step === 'search') renderStage(); }
+function start(t) { st.target = t; st.sel = { set: null, domain: null, type: null }; go('set'); saveDraft(); renderHeader(); renderDeal(); }
+function goHome() { st.sel = { set: null, domain: null, type: null }; go('home'); }
+function go(step) {
+  clearNum();
+  if (step === 'set') {
+    const vs = pickerSets();
+    if (vs.length === 1 && st.step !== 'domain') { st.sel.set = vs[0].id; step = 'domain'; }
+  }
+  st.step = step; render();
+}
+function back() {
+  if (st.step === 'search') { st.step = st.prevStep; st.q = ''; render(); return; }
+  if (st.step === 'grid') { st.sel.type = null; go('type'); }
+  else if (st.step === 'type') { st.sel.domain = null; go('domain'); }
+  else if (st.step === 'domain') { st.sel.set = null; if (pickerSets().length === 1) go('home'); else go('set'); }
+  else if (st.step === 'set') go('home');
+}
+function openSearch(prefill = '') {
+  if (st.step !== 'search') st.prevStep = st.step;
+  st.step = 'search'; st.q = prefill; st.hi = 0; clearNum(); render();
+  const q = $('q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); }
+}
+
+/* ---------- number entry ---------- */
+function clearNum() { clearTimeout(st.numTimer); st.numBuf = ''; const nb = $('numbuf'); if (nb) nb.textContent = ''; }
+function optionCount() { return st.step === 'grid' ? st.results.length : st.options.length; }
+function digit(d) {
+  if ((st.step === 'domain' || st.step === 'type') && d === '0' && !st.numBuf) { choose(0); return; }
+  const N = optionCount(); if (!N) return;
+  st.numBuf += d;
+  const n = parseInt(st.numBuf, 10);
+  if (!n) { clearNum(); return; }
+  if (n > N) { clearNum(); toast(`No option ${n}`); return; }
+  $('numbuf').textContent = st.numBuf;
+  clearTimeout(st.numTimer);
+  if (n * 10 > N) commitNum(); else st.numTimer = setTimeout(commitNum, 650);
+}
+function commitNum() {
+  clearTimeout(st.numTimer);
+  const n = parseInt(st.numBuf, 10); clearNum();
+  if (n) choose(n);
+}
+function choose(n) {
+  if (st.step === 'set') {
+    const s = st.options[n - 1]; if (!s) return; st.sel.set = s.id; go('domain');
+  } else if (st.step === 'domain') {
+    if (n === 0) { st.sel.domain = '*'; go('type'); return; }
+    const o = st.options[n - 1]; if (!o || !o.count) { toast('No cards in that domain'); return; }
+    st.sel.domain = o.id; go('type');
+  } else if (st.step === 'type') {
+    if (n === 0) { st.sel.type = '*'; go('grid'); return; }
+    const o = st.options[n - 1]; if (!o || !o.count) { toast('No cards of that type here'); return; }
+    st.sel.type = o.id; go('grid');
+  } else if (st.step === 'grid') {
+    const c = st.results[n - 1]; if (c) { addResult(c); pop(n); }
+  }
+}
+function pop(n) { const el = document.querySelector(`.tile[data-i="${n}"]`); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } }
+
+/* ---------- filtering ---------- */
+function filtered(set, domain, type) {
+  return (st.bySet.get(set) || []).filter(c =>
+    (!domain || domain === '*' || c.domains.includes(domain)) &&
+    (!type || type === '*' || c.cat === type));
+}
+function searchCards(q) {
+  q = q.trim().toLowerCase(); if (!q) return [];
+  const m = q.replace(/\s+/g, '').match(/^([a-z]{2,4})?-?0*(\d{1,4})([a-z*]{0,2})$/);
+  if (m) {
+    const num = parseInt(m[2], 10);
+    return st.cards.filter(c => c.num === num && (m[1] ? c.set === m[1].toUpperCase() : (!st.sel.set || c.set === st.sel.set))
+      && (!m[3] || c.code.endsWith(pad3(num) + m[3].toUpperCase())))
+      .slice(0, 60);
+  }
+  const toks = q.split(/\s+/);
+  const setRank = new Map(orderedSets().map((s, i) => [s.id, i]));
+  const out = [];
+  for (const c of st.cards) {
+    if (!toks.every(t => c.key.includes(t))) continue;
+    const nm = c.name.toLowerCase();
+    const score = nm.startsWith(q) ? 0 : (' ' + nm).includes(' ' + toks[0]) ? 1 : 2;
+    out.push([score, setRank.get(c.set) ?? 99, c.num, c]);
+  }
+  out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  return out.slice(0, 60).map(x => x[3]);
+}
+
+/* ---------- images ---------- */
+const objUrls = new Map();
+async function hydrateImg(img, code) {
+  if (objUrls.has(code)) { img.src = objUrls.get(code); return; }
+  const blob = await DB.get('img', code);
+  if (blob) { const u = URL.createObjectURL(blob); objUrls.set(code, u); img.src = u; }
+  else { const c = st.byCode.get(code); if (c && c.img && navigator.onLine) img.src = c.img; }
+}
+function wireImages(root) {
+  root.querySelectorAll('img[data-code]').forEach(img => {
+    img.addEventListener('load', () => img.closest('.tile')?.classList.add('has-img'));
+    img.addEventListener('error', () => img.remove());
+    hydrateImg(img, img.dataset.code);
+  });
+}
+
+/* ---------- rendering ---------- */
+function render() { renderHeader(); renderCrumbs(); renderStage(); renderHint(); }
+function renderHeader() {
+  $('tSell').setAttribute('aria-pressed', st.target === 'sell');
+  $('tBuy').setAttribute('aria-pressed', st.target === 'buy');
+  $('tStock').setAttribute('aria-pressed', st.target === 'stock');
+  $('dataInfo').textContent = st.sample ? 'sample cards' : `${st.cards.length.toLocaleString('en-GB')} cards`;
+  $('netdot').classList.toggle('on', navigator.onLine);
+  $('netdot').title = (navigator.onLine ? 'Online' : 'Offline') + ' · ' + Sync.short();
+  const sh = activeShow(); $('showChip').textContent = sh ? `${sh.name} · ${sgn(summarize(showDeals(sh)).net)}` : 'Deals';
+}
+function renderCrumbs() {
+  const parts = [];
+  if (st.step !== 'home') parts.push(`<button class="backbtn" data-act="back" aria-label="Back to the previous menu"><span class="chev" aria-hidden="true">‹</span>Back <kbd>⌫</kbd></button>`);
+  parts.push(`<span class="tag ${st.target}">${st.target === 'sell' ? 'Selling' : st.target === 'buy' ? 'Buying' : 'Adding stock'}</span>`);
+  const set = st.sets.find(s => s.id === st.sel.set);
+  const crumbs = [];
+  if (st.step !== 'home') {
+    if (set) crumbs.push(['set', `${set.id} · ${set.name}`]);
+    if (st.sel.domain) crumbs.push(['domain', st.sel.domain === '*' ? 'Any domain' : st.sel.domain]);
+    if (st.sel.type) crumbs.push(['type', st.sel.type === '*' ? 'Any type' : st.sel.type]);
+    if (st.step === 'search') crumbs.push(['search', 'Search']);
+  }
+  crumbs.forEach(([k, label], i) => {
+    const cur = i === crumbs.length - 1 && (st.step === 'grid' || st.step === 'search');
+    parts.push('<span class="sep">›</span>');
+    parts.push(cur ? `<span class="crumb cur">${esc(label)}</span>` : `<button class="crumb" data-crumb="${k}">${esc(label)}</button>`);
+  });
+  if (st.target === 'sell' && st.step !== 'home') parts.push(`<button class="stocktog" data-act="stock-only" aria-pressed="${stockMode()}" title="Switch between cards in your stock and every card">${stockMode() ? '✓ In stock only' : 'All cards'}</button>`);
+  parts.push('<span class="numbuf" id="numbuf" aria-live="polite"></span>');
+  $('crumbs').innerHTML = parts.join('');
+}
+function renderHint() {
+  const H = {
+    home: [['S', 'add to sell'], ['B', 'add to buy'], ['I', 'add to stock'], ['/', 'search by name or code'], ['Ctrl', 'Enter', 'complete deal'], ['?', 'all keys']],
+    set: [['1–9', 'pick set'], ['A–Z', 'type a name'], ['⌫', 'back'], ['Esc', 'home']],
+    domain: [['1–7', 'pick domain'], ['0', 'any'], ['⌫', 'back'], ['A–Z', 'type a name']],
+    type: [['1–6', 'pick type'], ['0', 'any'], ['⌫', 'back'], ['A–Z', 'type a name']],
+    grid: [['1–' + Math.max(1, st.results.length), 'add card'], ['+', '−', 'quantity'], ['*', 'foil'], ['⌫', 'back'], ['Esc', 'done']],
+    search: [['↑', '↓', 'move'], ['Enter', 'add'], ['Shift', 'Enter', 'add foil'], ['⌫', 'back when empty'], ['Esc', 'home']],
+  }[st.step] || [];
+  $('hint').innerHTML = H.map(h => `<span>${h.slice(0, -1).map(k => `<kbd>${esc(k)}</kbd>`).join('')} ${esc(h[h.length - 1])}</span>`).join('');
+}
+function renderStage() {
+  const el = $('stage');
+  const s = st.step;
+  let html = '';
+  if (st.sample && (s === 'home' || s === 'set')) {
+    html += `<div class="banner"><b>Sample cards.</b> These invented cards are here so you can try the flow. <button class="linkbtn" data-act="settings">Load the real Riftbound card list</button></div>`;
+  }
+  if (s === 'home') {
+    const due = backupDue();
+    if (due) html += `<div class="banner"><b>Back up soon.</b> ${due >= 999 ? "Your stock and deals haven't been backed up from this device yet." : `Your last backup was ${due} days ago.`} <button class="linkbtn" data-act="backup">Back up now</button></div>`;
+    const cmAge = st.cm.guideAt && !st.sample ? Math.floor((Date.now() - new Date(st.cm.guideAt)) / 864e5) : 0;
+    if (cmAge > 7) html += `<div class="banner"><b>Prices are ${cmAge} days old.</b> Update the Cardmarket prices before trading. <button class="linkbtn" data-act="settings">Open Settings</button></div>`;
+    html += `<div class="home">
+      <button class="big sell" data-act="start-sell"><kbd>S</kbd><div><b>Add to Sell</b><br><span>Cards the customer is buying from you</span></div></button>
+      <button class="big buy" data-act="start-buy"><kbd>B</kbd><div><b>Add to Buy</b><br><span>Cards you're buying from the customer</span></div></button>
+      <button class="big stock" data-act="start-stock"><kbd>I</kbd><div><b>Add to Stock</b><br><span>Log cards into inventory and where they're stored</span></div></button>
+      <p class="home-note">Or just start typing a card name, or a code like <kbd>OGN 42</kbd>.</p>
+    </div>`;
+  } else if (s === 'set') {
+    st.options = pickerSets();
+    html += `<h2 class="q">Which set?</h2><ol class="opts">` + st.options.map((o, i) =>
+      `<li><button class="opt" data-n="${i + 1}"><span class="kc">${i + 1}</span><span class="code">${esc(o.id)}</span><span><span class="nm">${esc(o.name)}</span><small>${esc(fmtDate(o.date))}${o.promo ? ' · promo' : ''}</small></span><span class="cnt num">${o.count} ${o.stockCount ? 'in stock' : 'cards'}</span></button></li>`).join('') + `</ol>`;
+    if (!st.options.length) html += stockMode() && st.cards.length ? `<p class="empty">Nothing in stock to sell yet. Log cards with Stock, or press <b>In stock only</b> above to sell from every card.</p>` : `<p class="empty">No card list yet. Open Settings to sync or import one.</p>`;
+  } else if (s === 'domain') {
+    const pool = pickerPool(st.sel.set, null, null);
+    st.options = DOMAINS.map(d => ({ id: d, count: pool.filter(c => c.domains.includes(d)).length }));
+    const set = st.sets.find(x => x.id === st.sel.set);
+    html += `<h2 class="q">Which domain? <em>${esc(set ? set.name : '')}</em></h2><ol class="opts grid">` + st.options.map((o, i) =>
+      `<li><button class="opt dom" style="--dc:${domColor(o.id)}" data-n="${i + 1}" ${o.count ? '' : 'disabled'}><span class="kc">${i + 1}</span><span class="nm">${o.id}</span><span class="cnt num">${o.count}</span></button></li>`).join('') +
+      `<li><button class="opt dom" style="--dc:var(--line)" data-n="0"><span class="kc">0</span><span class="nm">Any domain</span><span class="cnt num">${pool.length}</span></button></li></ol>`;
+  } else if (s === 'type') {
+    const pool = pickerPool(st.sel.set, st.sel.domain, null);
+    st.options = TYPES.map(t => ({ id: t, count: pool.filter(c => c.cat === t).length }));
+    html += `<h2 class="q">Which type? <em>${esc(st.sel.domain === '*' ? 'Any domain' : st.sel.domain)}</em></h2><ol class="opts grid">` + st.options.map((o, i) =>
+      `<li><button class="opt dom" style="--dc:${domColor(st.sel.domain === '*' ? 'colourless' : st.sel.domain)}" data-n="${i + 1}" ${o.count ? '' : 'disabled'}><span class="kc">${i + 1}</span><span class="nm">${o.id}</span><span class="cnt num">${o.count}</span></button></li>`).join('') +
+      `<li><button class="opt dom" style="--dc:var(--line)" data-n="0"><span class="kc">0</span><span class="nm">Any type</span><span class="cnt num">${pool.length}</span></button></li></ol>`;
+  } else if (s === 'grid') {
+    st.results = stockMode() ? stockResults(st.sel.set, st.sel.domain, st.sel.type) : filtered(st.sel.set, st.sel.domain, st.sel.type);
+    html += st.results.length
+      ? `<div class="tiles ${st.target === 'buy' ? 'buying' : st.target === 'stock' ? 'stocking' : ''}" id="tiles">` + st.results.map((c, i) => c.card ? stockTileHTML(c, i + 1) : tileHTML(c, i + 1)).join('') + `</div>`
+      : `<p class="empty">No cards match. Press <kbd>⌫</kbd> to go back.</p>`;
+  } else if (s === 'search') {
+    st.results = stockMode() ? stockSearch(st.q) : searchCards(st.q);
+    if (st.hi >= st.results.length) st.hi = 0;
+    const scope = st.sel.set ? ` Numbers on their own search ${esc(st.sel.set)}.` : '';
+    html += `<div class="sbox"><kbd>/</kbd><input id="q" autocomplete="off" spellcheck="false" placeholder="${stockMode() ? 'Search your stock: name, or code like OGN 42' : 'Card name, or code like OGN 42'}" value="${esc(st.q)}" aria-label="Search cards"></div>
+      <ul class="sres" id="sres">${searchRows()}</ul>
+      ${st.q && !st.results.length ? `<p class="empty">No ${stockMode() ? 'cards in stock' : 'cards'} match “${esc(st.q)}”.${scope}</p>` : ''}`;
+  }
+  el.innerHTML = html;
+  if (s === 'grid') wireImages(el);
+  if (s === 'search') {
+    const q = $('q');
+    q.addEventListener('input', () => { st.q = q.value; st.hi = 0; updateSearch(); });
+    q.focus();
+  }
+}
+function searchRows() {
+  const note = stockMode() && st.searchFallback && st.results.length ? '<li class="sfb">None of these are in your stock. Showing every card.</li>' : '';
+  return note + st.results.map((c, i) => {
+    if (c.card) return stockRowHTML(c, i);
+    const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target);
+    return `<li><button class="srow ${i === st.hi ? 'hi' : ''}" data-i="${i}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}">
+      <span class="dot"></span>
+      <span class="nm">${esc(c.name)}<small>${esc(c.domains.join(' / '))} · ${esc(c.cat)}${c.variant ? ' · ' + esc(c.variant) : ''}</small></span>
+      <span class="code">${esc(c.code)}</span>
+      <span class="money num ${p.v == null ? 'none' : ''}">${money(p.v)}${chgTag(c.code, false)}${dualFoil(c.code) ? `<small>foil ${money(priceFor(c.code, true, st.target === 'stock' ? 'sell' : st.target).v)}</small>` : ''}</span></button></li>`;
+  }).join('');
+}
+function updateSearch() {
+  st.results = stockMode() ? stockSearch(st.q) : searchCards(st.q);
+  $('sres').innerHTML = searchRows();
+  const em = $('stage').querySelector('.empty'); if (em) em.remove();
+  if (st.q && !st.results.length) $('sres').insertAdjacentHTML('afterend', `<p class="empty">No cards match “${esc(st.q)}”.</p>`);
+}
+function moveHi(d) {
+  if (!st.results.length) return;
+  st.hi = (st.hi + d + st.results.length) % st.results.length;
+  const rows = $('sres').querySelectorAll('.srow');
+  rows.forEach((r, i) => r.classList.toggle('hi', i === st.hi));
+  rows[st.hi]?.scrollIntoView({ block: 'nearest' });
+}
+function haveQty(code) {
+  const arr = st.target === 'stock' ? st.inv : st.draft[st.target];
+  return arr.filter(l => l.code === code).reduce((a, l) => a + l.qty, 0);
+}
+function tileHTML(c, n) {
+  const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target);
+  const have = haveQty(c.code);
+  return `<button class="tile ${c.img ? '' : 'noimg'}" data-i="${n}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}" aria-label="${n}: ${esc(c.name)}">
+    <span class="idx">${n}</span>${have ? `<span class="have">×${have}</span>` : ''}
+    <span class="art">${c.img ? `<img alt="" loading="lazy" decoding="async" data-code="${esc(c.code)}">` : ''}<span class="cost">${c.cost ?? ''}</span><span class="ty">${esc(c.cat)}</span></span>
+    <span class="face"><span class="nm">${esc(c.name)}</span>${c.variant ? `<span class="vtag">${esc(c.variant)}</span>` : ''}
+    <span class="meta"><span>${esc(c.code)}</span><span class="money num ${p.v == null ? 'none' : ''}">${money(p.v)}${chgTag(c.code, false)}</span></span>${dualFoil(c.code) ? `<span class="meta fo"><span>Foil</span><span class="money num">${money(priceFor(c.code, true, st.target === 'stock' ? 'sell' : st.target).v)}</span></span>` : ''}</span></button>`;
+}
+function refreshTiles(popCode) {
+  if (st.step !== 'grid') return;
+  document.querySelectorAll('.tile').forEach(t => {
+    let q;
+    if (t.dataset.v) {
+      const [code, f, cond] = t.dataset.v.split('|'); q = dealQtyV(code, f === '1', cond);
+      const left = +t.dataset.q - q, lf = t.querySelector('.left');
+      if (lf) lf.textContent = leftText(left); t.classList.toggle('out', left <= 0);
+    } else q = haveQty(t.dataset.code);
+    let b = t.querySelector('.have');
+    if (q) { if (!b) { b = document.createElement('span'); b.className = 'have'; t.prepend(b); } b.textContent = '×' + q; }
+    else if (b) b.remove();
+  });
+}
+function renderDeal() {
+  $('dealTitle').textContent = st.target === 'stock' ? 'Stock intake' : 'Current deal';
+  if (st.target === 'stock') return renderStock();
+  const t = totals();
+  const sect = list => {
+    const lines = st.draft[list];
+    const c = list === 'sell' ? 'var(--sell)' : 'var(--buy)';
+    const label = list === 'sell' ? 'Selling' : 'Buying';
+    const lot = lotOf(list);
+    const sub = list === 'sell' ? 'they pay you' : 'you pay them';
+    const rows = lines.map(l => {
+      const u = lineUnit(l, list);
+      const isLast = st.last && st.last.list === list && st.last.code === l.code && st.last.foil === !!l.foil && (st.last.cond || 'NM') === lcond(l);
+      const k = `data-list="${list}" data-code="${esc(l.code)}" data-foil="${l.foil ? 1 : 0}" data-cond="${lcond(l)}"`;
+      return `<li class="line ${isLast ? 'last' : ''}">
+        <span class="qty"><button ${k} data-act="dec" aria-label="One fewer">−</button><span class="num">${l.qty}</span><button ${k} data-act="inc" aria-label="One more">+</button></span>
+        <span style="min-width:0"><span class="nm" title="${esc(l.name)}">${esc(l.name)}</span>
+          <small><span class="code">${esc(l.code)}</span>${isFoilOnly(l.code) ? '<span class="foil" title="Only printed in foil">FOIL</span>' : ''}<button ${isFoilOnly(l.code) ? 'hidden' : ''} class="foil ${l.foil ? '' : 'off'}" ${k} data-act="foil" title="${l.qty > 1 ? `Make one copy ${l.foil ? 'non-foil' : 'foil'} (Shift-click for all ${l.qty})` : 'Toggle foil'}">${l.foil ? 'FOIL' : l.qty > 1 ? '+1 foil' : '+ foil'}</button><button class="cnd ${lcond(l) === 'NM' ? 'off' : ''}" ${k} data-act="cond" title="${l.qty > 1 ? 'Change the condition of one copy (Shift-click for all)' : 'Change condition'}">${lcond(l)}</button>
+          ${lot ? '' : `<button class="pbtn ${u.v == null ? 'none' : u.src === 'manual' ? 'manual' : ''}" ${k} data-act="price" title="Change price">${u.v == null ? 'set price' : money(u.v) + ' ea' + (u.src === 'manual' ? ' ✎' : u.src === 'CM' || u.src === 'bulk' || u.src === 'trade' || /%/.test(u.src) ? ' · ' + u.src : '')}</button>`}</small></span>
+        <span class="lp">${lot ? '' : `<span class="tot money num">${u.v == null ? '—' : money(u.v * l.qty)}</span>`}<button class="x" ${k} data-act="rm" aria-label="Remove ${esc(l.name)}">×</button></span>
+      </li>`;
+    }).join('');
+    return `<div class="sect ${st.target === list ? 'active' : ''}" style="--c:${c}">
+      <div class="sect-h"><span class="lbl">${label} <small>${sub} · ${t[list].qty} card${t[list].qty === 1 ? '' : 's'}</small></span>${lines.length || lot ? `<button class="lottog" data-act="lot" data-list="${list}" aria-pressed="${lot ? 'true' : 'false'}" title="Price these cards as one lot instead of card by card">Lot price</button>` : ''}<span class="money num">${money(t[list].sum)}</span></div>
+      ${lot ? `<div class="lotbar"><button class="lotbtn ${t[list].fixed ? 'fixed' : ''}" data-act="lot-price" data-list="${list}" title="Set the price for the whole lot">${money(t[list].sum)} for the lot ✎</button><span>${t[list].fixed ? `Cards add up to ${money(t[list].cardSum)}. Clear the figure to go back to that.` : 'Suggested from card prices. Tap to set your own figure.'}</span></div>` : ''}
+      ${rows ? `<ul class="lines">${rows}</ul>` : `<p class="nolines">Nothing yet. Press <kbd>${list === 'sell' ? 'S' : 'B'}</kbd> on the home screen.</p>`}
+      ${t[list].missing ? `<p class="warnline">${t[list].missing} card${t[list].missing === 1 ? ' has' : 's have'} no price, so the total is short.</p>` : ''}
+    </div>`;
+  };
+  $('dealBody').innerHTML = sect('sell') + sect('buy');
+  const pos = t.net >= 0;
+  const empty = !t.sell.qty && !t.buy.qty;
+  const confirming = Date.now() - st.confirm.complete < 3500;
+  const clearing = Date.now() - st.confirm.clear < 3500;
+  $('dealFoot').innerHTML = `
+    <div class="net ${empty ? '' : pos ? 'pos' : 'neg'}"><span class="who">${empty ? 'Nothing in the deal' : pos ? 'Customer pays you' : 'You pay customer'}<small>${money(t.sell.sum)} sold − ${money(t.buy.sum)} bought</small></span><span class="money num">${money(Math.abs(t.net))}</span></div>
+    <div class="opts2">${t.buy.qty ? `<span class="mini" role="group" aria-label="Buy offer"><span>Offer</span><button data-act="trade" data-v="0" aria-pressed="${!st.draft.trade}" title="${esc(st.settings.buyPct)}% of sell price">Cash</button><button data-act="trade" data-v="1" aria-pressed="${!!st.draft.trade}" title="${esc(st.settings.tradePct)}% of sell price">Trade</button></span>` : ''}${empty ? '' : `<span class="mini" role="group" aria-label="Paid by"><span>Paid by</span>${PAYS.map(([v, l]) => `<button data-act="payby" data-v="${v}" aria-pressed="${payBy() === v}">${l}</button>`).join('')}</span>`}</div>
+    <div class="actions">
+      <button class="primary ${confirming ? 'confirm' : ''}" data-act="complete" ${empty ? 'disabled' : ''}>${confirming ? 'Press again to confirm' : 'Complete deal'} <kbd>Ctrl</kbd><kbd>Enter</kbd></button>
+      <button class="secondary ${clearing ? 'confirm' : ''}" data-act="clear" ${empty ? 'disabled' : ''}>${clearing ? 'Clear all?' : 'Clear'}</button>
+    </div>`;
+  $('sheetToggle').textContent = $('deal').classList.contains('open') ? 'Hide' : 'Show';
+}
+
+/* ---------- inline price edit ---------- */
+function editPrice(list, code, foil, cond = 'NM') {
+  const btn = document.querySelector(`.pbtn[data-list="${list}"][data-code="${CSS.escape(code)}"][data-foil="${foil ? 1 : 0}"][data-cond="${cond}"]`);
+  if (!btn) return;
+  const line = findLine(list, code, foil, cond); const u = lineUnit(line, list);
+  const inp = document.createElement('input');
+  inp.className = 'pin'; inp.inputMode = 'decimal'; inp.id = 'pin-' + list + code + (foil ? 'f' : '') + cond;
+  inp.value = u.v == null ? '' : u.v.toFixed(2); inp.setAttribute('aria-label', 'Price each in pounds');
+  btn.replaceWith(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = save => { if (done) return; done = true; if (save) setManualPrice(list, code, foil, cond, inp.value); else renderDeal(); };
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+    e.stopPropagation();
+  });
+  inp.addEventListener('blur', () => finish(true));
+}
+
+/* ---------- keyboard ---------- */
+document.addEventListener('keydown', e => {
+  if (st.drawer) { if (e.key === 'Escape') closeDrawer(); return; }
+  const t = e.target;
+  const inSearch = t && t.id === 'q';
+  if (t && t.matches && t.matches('input,select,textarea') && !inSearch) return;
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key === 'Enter') { e.preventDefault(); completeDeal(); return; }
+  if (mod && (e.key === 'z' || e.key === 'Z')) { if (!inSearch || !st.q) { e.preventDefault(); undo(); } return; }
+  if (mod || e.altKey) return;
+  const k = e.key;
+
+  if (st.step === 'search') {
+    if (k === 'ArrowDown') { e.preventDefault(); moveHi(1); }
+    else if (k === 'ArrowUp') { e.preventDefault(); moveHi(-1); }
+    else if (k === 'Enter') { e.preventDefault(); const c = st.results[st.hi]; if (c) { addResult(c, e.shiftKey); st.q = ''; $('q').value = ''; updateSearch(); } }
+    else if (k === 'Escape') { e.preventDefault(); if (st.q) { st.q = ''; $('q').value = ''; updateSearch(); } else goHome(); }
+    else if (k === 'Backspace' && !st.q) { e.preventDefault(); back(); }
+    else if (!st.q && (k === '+' || k === '=')) { e.preventDefault(); bumpLast(1); }
+    else if (!st.q && (k === '-' || k === '_')) { e.preventDefault(); bumpLast(-1); }
+    else if (!st.q && k === '*') { e.preventDefault(); foilLast(); }
+    else if (!st.q && k === ',') { e.preventDefault(); condLast(); }
+    return;
+  }
+  if (k === 'Escape') { e.preventDefault(); goHome(); return; }
+  if (k === 'Backspace') { e.preventDefault(); if (st.numBuf) { st.numBuf = st.numBuf.slice(0, -1); $('numbuf').textContent = st.numBuf; clearTimeout(st.numTimer); if (st.numBuf) st.numTimer = setTimeout(commitNum, 650); } else back(); return; }
+  if (k === '+' || k === '=') { e.preventDefault(); bumpLast(1); return; }
+  if (k === '-' || k === '_') { e.preventDefault(); bumpLast(-1); return; }
+  if (k === '*') { e.preventDefault(); foilLast(); return; }
+  if (k === ',') { e.preventDefault(); condLast(); return; }
+  if (k === '.') { e.preventDefault(); if (st.last && st.last.list === 'stock') return; const l = lastLine(); if (l) { openSheet(true); if (lotOf(st.last.list)) editLot(st.last.list); else editPrice(st.last.list, l.code, l.foil, lcond(l)); } return; }
+  if (/^[0-9]$/.test(k)) { e.preventDefault(); if (st.step !== 'home') digit(k); return; }
+  if (k === 'Enter') { if (st.numBuf) { e.preventDefault(); commitNum(); } return; }
+  if (k === '/') { e.preventDefault(); openSearch(''); return; }
+  if (k === '?') { e.preventDefault(); openDrawer('settings', 'keys'); return; }
+  if (st.step === 'home' && (k === 's' || k === 'S')) { e.preventDefault(); start('sell'); return; }
+  if (st.step === 'home' && (k === 'b' || k === 'B')) { e.preventDefault(); start('buy'); return; }
+  if (st.step === 'home' && (k === 'i' || k === 'I')) { e.preventDefault(); start('stock'); return; }
+  if (st.target === 'stock' && (k === '[' || k === ']')) { e.preventDefault(); cycleLoc(k === ']' ? 1 : -1); return; }
+  if (k.length === 1 && /\p{L}/u.test(k)) { e.preventDefault(); openSearch(k); }
+});
+
+/* ---------- clicks ---------- */
+document.addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'tSell') return setTarget('sell');
+  if (b.id === 'tBuy') return setTarget('buy');
+  if (b.id === 'tStock') return setTarget('stock');
+  if (b.id === 'openSearch') return openSearch('');
+  if (b.id === 'openSettings') return openDrawer('settings');
+  if (b.id === 'openHistory') return openDrawer('history');
+  if (b.id === 'openPrices') return openDrawer('inventory', 'moves');
+  if (b.id === 'undoBtn') return undo();
+  if (b.id === 'sheetToggle') return openSheet(!$('deal').classList.contains('open'));
+  if (b.dataset.crumb) {
+    const k = b.dataset.crumb;
+    if (k === 'set') { st.sel.domain = null; st.sel.type = null; return go('domain'); }
+    if (k === 'domain') { st.sel.type = null; return go('type'); }
+    if (k === 'type') return go('grid');
+  }
+  if (b.dataset.n != null && b.classList.contains('opt')) return choose(parseInt(b.dataset.n, 10));
+  if (b.classList.contains('tile')) { const n = +b.dataset.i; choose(n); pop(n); return; }
+  if (b.classList.contains('srow')) { const c = st.results[+b.dataset.i]; if (c) { addResult(c); st.q = ''; const q = $('q'); if (q) { q.value = ''; updateSearch(); q.focus(); } } return; }
+  const act = b.dataset.act; if (!act) return;
+  const list = b.dataset.list, code = b.dataset.code, foil = b.dataset.foil === '1', cond = b.dataset.cond || 'NM';
+  switch (act) {
+    case 'back': return back();
+    case 'start-sell': return start('sell');
+    case 'start-buy': return start('buy');
+    case 'start-stock': return start('stock');
+    case 'settings': return openDrawer('settings');
+    case 'inc': return bumpLine(list, code, foil, 1, cond);
+    case 'dec': return bumpLine(list, code, foil, -1, cond);
+    case 'rm': return removeLine(list, code, foil, cond);
+    case 'foil': return toggleFoil(list, code, foil, e.shiftKey, cond);
+    case 'cond': return cycleCond(list, code, foil, cond, e.shiftKey);
+    case 'lot': return toggleLot(list);
+    case 'lot-price': return editLot(list);
+    case 'price': return editPrice(list, code, foil, cond);
+    case 'trade': snapshot(); st.draft.trade = b.dataset.v === '1'; saveDraft(); renderDeal(); toast(st.draft.trade ? `Trade offer: ${st.settings.tradePct}% of sell price` : `Cash offer: ${st.settings.buyPct}% of sell price`); return;
+    case 'stock-only': return toggleStockMode();
+    case 'payby': st.draft.payBy = b.dataset.v; st.settings.payBy = b.dataset.v; persist('settings'); saveDraft(); renderDeal(); return;
+    case 'complete': return completeDeal();
+    case 'inv-inc': return bumpStock(b.dataset.inv, 1);
+    case 'inv-dec': return bumpStock(b.dataset.inv, -1);
+    case 'inv-rm': return removeStock(b.dataset.inv);
+    case 'inv-foil': return foilStock(b.dataset.inv, e.shiftKey);
+    case 'open-inv': return openDrawer('inventory');
+    case 'new-batch': st.invSession.clear(); st.last = null; renderDeal(); toast('New batch started'); return;
+    case 'clear': return clearDeal();
+  }
+  drawerAction(act, b);
+});
+function openSheet(open) { $('deal').classList.toggle('open', open); $('sheetToggle').setAttribute('aria-expanded', open); renderDeal(); }
+
+/* ---------- drawers ---------- */
+function openDrawer(which, focus) { st.drawer = which; $('drawer').hidden = false; renderDrawer(); if (focus) document.getElementById('sec-' + focus)?.scrollIntoView(); }
+function closeDrawer() { st.drawer = null; $('drawer').hidden = true; render(); renderDeal(); }
+$('drawer').addEventListener('click', e => { if (e.target === $('drawer')) closeDrawer(); });
+
+let syncLog = '';
+function renderDrawer() {
+  const d = $('drawerBody');
+  if (st.drawer === 'inventory') return renderInventoryDrawer(d);
+  if (st.drawer === 'history') {
+    d.innerHTML = `<div class="dhead"><h2>Deals</h2><button class="ghost" data-act="close">Close <kbd>Esc</kbd></button></div>
+      ${showSectionHTML()}
+      <div class="row"><button class="secondary" data-act="export-history" ${st.history.length ? '' : 'disabled'}>Export all deals (CSV)</button><button class="secondary" data-act="copy-history" ${st.history.length ? '' : 'disabled'}>Copy as CSV</button></div>
+      ${st.history.length ? `<ul class="hist">${st.history.map(h => {
+        const n = arr => arr.reduce((a, l) => a + l.qty, 0);
+        return `<li><span class="top"><span>${esc(h.id)}</span><span class="money num">${h.totals.net >= 0 ? '+' : '−'}${money(Math.abs(h.totals.net))}</span></span>
+        <small>${new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} · sold ${n(h.sell)}${h.lots && h.lots.sell ? ' as a lot' : ''} for ${money(h.totals.sell)} · bought ${n(h.buy)}${h.lots && h.lots.buy ? ' as a lot' : ''} for ${money(h.totals.buy)}${dealExtra(h)}</small>
+        <small>${esc([...h.sell.map(l => '↑ ' + l.qty + '× ' + l.name), ...h.buy.map(l => '↓ ' + l.qty + '× ' + l.name)].slice(0, 6).join(', '))}${h.sell.length + h.buy.length > 6 ? '…' : ''}</small></li>`;
+      }).join('')}</ul>` : `<p class="empty">Completed deals appear here. Press <kbd>Ctrl</kbd><kbd>Enter</kbd> twice to complete one.</p>`}`;
+    return;
+  }
+  const S = st.settings;
+  const pc = Object.keys(st.prices).length;
+  const sets = orderedSets();
+  d.innerHTML = `<div class="dhead"><h2>Settings</h2><button class="ghost" data-act="close">Close <kbd>Esc</kbd></button></div>
+
+  <section class="box" id="sec-cards"><h3>Card list</h3>
+    <div class="status" id="syncStatus">${esc(st.sample ? 'Using sample cards.' : `${st.cards.length.toLocaleString('en-GB')} cards in ${st.sets.length} sets` + (st.meta.syncedAt ? `, synced ${new Date(st.meta.syncedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''))}${syncLog ? '\n' + esc(syncLog) : ''}</div>
+    <p>Sync pulls every Riftbound card, with set number, domain, type and art, from TCGCSV, a free copy of TCGplayer's card catalogue that refreshes daily. The list is stored on this device, so the till works offline afterwards.</p>
+    <div class="row"><button class="primary" data-act="sync">Sync card list</button><button class="secondary" data-act="cache-img" ${st.sample ? 'disabled' : ''}>Save card art for offline</button></div>
+    <div class="row"><button class="secondary" data-act="import">Import file…</button><button class="secondary" data-act="export-pack" ${st.sample ? 'disabled' : ''}>Export card pack</button></div>
+    <p>If Sync can't connect, run <b>Update Rift Till.bat</b> on the laptop. It downloads the card list and Cardmarket's price files into its folder; import all three here in one go. Import also accepts a card pack exported from another copy of Rift Till, or a CSV with code, name, domain and type columns.</p>
+  </section>
+
+  <section class="box" id="sec-cm"><h3>Cardmarket prices</h3>
+    <div class="status" id="cmStatus">${esc(st.cm.report || 'No Cardmarket data loaded.')}${st.cm.guideAt ? '\nPrice guide dated ' + esc(new Date(st.cm.guideAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })) : ''}</div>
+    <p>Cardmarket publishes a free daily price guide for every Riftbound single. Its figures are Europe-wide and in euros, so set the rate below to convert them to pounds. Your own fixed sell and buy prices still take priority.</p>
+    <div class="row"><button class="primary" data-act="cm-fetch">Download from Cardmarket</button><button class="secondary" data-act="import">Import Cardmarket files…</button></div>
+    <div class="field"><label for="cmFig">Figure to use</label><select id="cmFig">${Object.entries(CM_FIGS).map(([k, v]) => `<option value="${k}" ${S.cmFig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="field"><label for="cmMult">Euro to pound rate<small>Cardmarket prices are multiplied by this. Use 1 if your CM column is already in pounds</small></label><input type="number" id="cmMult" min="0" step="0.01" value="${S.cmMult}"></div>
+    <div class="row"><button class="secondary" data-act="export-prices" ${st.sample ? 'disabled' : ''}>Export price list (CSV)</button></div>
+    <p>The export lists every card with its Cardmarket figure in euros and pounds, plus the sell and buy price the till will use, ready to import into Access.</p>
+  </section>
+
+  ${priceCheckHTML()}
+
+  <section class="box" id="sec-prices"><h3>Your price list</h3>
+    <div class="status">${pc ? `${pc.toLocaleString('en-GB')} cards priced` + (st.meta.pricesAt ? `, imported ${new Date(st.meta.pricesAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : '') : 'No price list loaded.'}</div>
+    <p>Import a CSV price list, for example exported from your Access database. Columns are matched by name: <code>code</code> (or <code>set</code> + <code>number</code>), <code>sell</code>, <code>buy</code>, <code>cm</code> (Cardmarket trend), and optionally <code>sell_foil</code>, <code>buy_foil</code>, <code>cm_foil</code>. A fixed sell or buy price always wins over the Cardmarket figure.</p>
+    <div class="row"><button class="primary" data-act="import">Import price list…</button><button class="secondary" data-act="template">Download template CSV</button></div>
+    <div class="field"><label for="buyPct">Buy offer<small>Percent of sell price, when a card has no fixed buy price</small></label><input type="number" id="buyPct" min="0" max="100" step="1" value="${S.buyPct}"></div>
+    <div class="field"><label for="round">Round prices to</label><select id="round">${[0.01, 0.05, 0.1, 0.25, 0.5, 1].map(v => `<option value="${v}" ${+S.round === v ? 'selected' : ''}>£${v.toFixed(2)}</option>`).join('')}</select></div>
+    <div class="field"><label for="buyFloor">Round buy offers down<small>Never round an offer up</small></label><input type="checkbox" id="buyFloor" ${S.buyFloor ? 'checked' : ''}></div>
+    <div class="field"><label for="minBuy">Lowest buy offer<small>£ per card, 0 for none</small></label><input type="number" id="minBuy" min="0" step="0.01" value="${S.minBuy}"></div>
+  </section>
+
+  <section class="box" id="sec-sync"><h3>Sync between devices</h3>
+    <div class="status" id="syncStat">${esc(Sync.text())}</div>
+    <p>Stock, deals, shows, settings, the card list and prices are shared between every device signed in with your Google account. Each device keeps working offline and sends its changes once it's back online. If two devices change the same stock while offline, the quantities are added together. Only your account can read or change the synced copy.</p>
+    ${Sync.signedIn ? `<div class="status">Signed in as ${esc(Sync.email)}</div>` : ''}
+    <div class="field"><label for="syncOn">Sync this device</label><input type="checkbox" id="syncOn" ${Sync.isOn() ? 'checked' : ''}></div>
+    <div class="row">${Sync.signedIn ? '<button class="secondary" data-act="sync-now">Sync now</button><button class="secondary" data-act="sync-signout">Sign out</button>' : '<button class="primary" data-act="sync-signin">Sign in with Google</button>'}${installEvt ? '<button class="secondary" data-act="install">Install Rift Till</button>' : ''}</div>
+  </section>
+
+  <section class="box" id="sec-backup"><h3>Backups</h3>
+    <div class="status">${S.lastBackup ? 'Last backup ' + esc(new Date(S.lastBackup).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })) : 'No backup made from this device yet.'}</div>
+    <p>One file with your stock, deals, shows, settings, prices and card list. Keep a copy somewhere other than the laptop, such as Google Drive. Restoring replaces what's on this device with the file's contents.</p>
+    <div class="row"><button class="primary" data-act="backup">Back up now</button><button class="secondary" data-act="import">Restore from file…</button></div>
+  </section>
+
+  <section class="box" id="sec-buy"><h3>Buying rules</h3>
+    <div class="field"><label for="tradePct">Trade offer<small>Percent of sell price when the customer takes trade instead of cash. The cash offer is under Your price list</small></label><input type="number" id="tradePct" min="0" max="150" step="1" value="${S.tradePct}"></div>
+    <p>Price by condition, as a percent of the Near Mint price. Used when buying and selling. Tap the condition tag on a card in the deal, or press <kbd>,</kbd>, to change one copy at a time.</p>
+    <div class="condgrid">${CONDS.map(([c, n]) => `<label><span>${c}<small>${n}</small></span><input type="number" data-cond="${c}" min="0" max="100" step="1" value="${condPct(c)}" aria-label="${n} percent"></label>`).join('')}</div>
+    <div class="field"><label for="bulkOn">Bulk rate for cheap commons and uncommons<small>Non-foil only. Also covers commons and uncommons with no price</small></label><input type="checkbox" id="bulkOn" ${S.bulkOn ? 'checked' : ''}></div>
+    <div class="field"><label for="bulkMax">Counts as bulk below<small>£ sell price</small></label><input type="number" id="bulkMax" min="0" step="0.01" value="${S.bulkMax}"></div>
+    <div class="field"><label for="bulkRate">Bulk buy rate<small>£ per card</small></label><input type="number" id="bulkRate" min="0" step="0.005" value="${S.bulkRate}"></div>
+  </section>
+
+  <section class="box" id="sec-sets"><h3>Sets shown in the picker</h3>
+    <p>Sets are numbered by release date, main sets first. Untick any you don't carry so the numbers stay short.</p>
+    <div class="setlist">${sets.map(s => `<label><input type="checkbox" data-set="${esc(s.id)}" ${S.hiddenSets.includes(s.id) ? '' : 'checked'}><span class="code">${esc(s.id)}</span>${esc(s.name)} <small style="color:var(--muted)">${s.count} · ${esc(fmtDate(s.date))}</small></label>`).join('') || '<p>No sets yet.</p>'}</div>
+  </section>
+
+  <section class="box" id="sec-keys"><h3>Keys</h3>
+    <p>Every action has a single key, so a macropad only needs to send these keystrokes.</p>
+    <dl class="keys">
+      <dt><kbd>S</kbd></dt><dd>Add to Sell (from home). Shows only cards in stock, with what you paid; switch with the button next to Selling</dd>
+      <dt><kbd>B</kbd></dt><dd>Add to Buy (from home)</dd>
+      <dt><kbd>1</kbd>–<kbd>9</kbd></dt><dd>Pick set, domain, type or card. Two-digit cards: type both, or the first and <kbd>Enter</kbd></dd>
+      <dt><kbd>0</kbd></dt><dd>Any domain / any type</dd>
+      <dt><kbd>⌫</kbd></dt><dd>Back one step</dd>
+      <dt><kbd>Esc</kbd></dt><dd>Back to home</dd>
+      <dt><kbd>A</kbd>–<kbd>Z</kbd> <kbd>/</kbd></dt><dd>Search by name, or code such as <code>OGN 42</code></dd>
+      <dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Change quantity of the last card added</dd>
+      <dt><kbd>*</kbd></dt><dd>Make one more copy of the last card foil (or non-foil). Shift-click the foil tag to switch every copy</dd>
+      <dt><kbd>.</kbd></dt><dd>Change the price of the last card added, or the lot price when that side is priced as a lot</dd>
+      <dt><kbd>,</kbd></dt><dd>Move one copy of the last card added to the next condition (NM → EX → GD …)</dd>
+      <dt><kbd>I</kbd></dt><dd>Add to Stock (from home)</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Previous / next storage location, in Stock mode</dd>
+      <dt><kbd>Ctrl</kbd><kbd>Z</kbd></dt><dd>Undo</dd>
+      <dt><kbd>Ctrl</kbd><kbd>Enter</kbd></dt><dd>Complete deal (press twice)</dd>
+    </dl>
+  </section>
+
+  <section class="box"><h3>Start over</h3>
+    <p>Removes the card list, prices, saved art, deal history and inventory from this device. Make a backup first if you want to keep them. It also turns sync off here, so your other devices keep their copy; turn sync back on to download it again.</p>
+    <div class="row"><button class="secondary ${Date.now() - (st.confirm.wipe || 0) < 3500 ? 'confirm' : ''}" data-act="wipe">${Date.now() - (st.confirm.wipe || 0) < 3500 ? 'Press again to erase everything' : 'Erase all data'}</button></div>
+  </section>`;
+  d.querySelectorAll('input[type=number],select,input[type=checkbox]').forEach(inp => inp.addEventListener('change', onSetting));
+}
+function onSetting(e) {
+  const t = e.target, S = st.settings;
+  if (t.dataset.set) {
+    const id = t.dataset.set;
+    S.hiddenSets = t.checked ? S.hiddenSets.filter(x => x !== id) : [...new Set([...S.hiddenSets, id])];
+  } else if (t.dataset.cond) { const v = parseFloat(t.value); if (!isNaN(v)) S.condPct = { ...(S.condPct || DEFAULT_SETTINGS.condPct), [t.dataset.cond]: Math.max(0, v) }; }
+  else if (t.id === 'syncOn') { Sync.setOn(t.checked); renderDrawer(); return; }
+  else if (t.type === 'checkbox') S[t.id] = t.checked;
+  else if (t.id === 'round') S.round = parseFloat(t.value);
+  else if (t.id === 'cmFig') { S.cmFig = t.value; persist('settings'); applyCardmarket(); persist('cm'); renderDrawer(); return; }
+  else { const v = parseFloat(t.value); if (!isNaN(v)) S[t.id] = v; }
+  persist('settings'); renderDeal();
+}
+async function drawerAction(act, btn) {
+  switch (act) {
+    case 'close': return closeDrawer();
+    case 'sync-now': Sync.now(); toast('Syncing'); return;
+    case 'sync-signin': return Sync.signIn();
+    case 'sync-signout': return Sync.signOut();
+    case 'install': if (installEvt) { installEvt.prompt(); installEvt = null; renderDrawer(); } return;
+    case 'backup': return backupNow();
+    case 'export-check': return saveFile(`rift-till-price-check-${new Date().toISOString().slice(0, 10)}.csv`, priceCheckCSV());
+    case 'show-start': return startShow();
+    case 'show-end': return endShow();
+    case 'show-view': st.showOpen = st.showOpen === btn.dataset.show ? null : btn.dataset.show; return renderDrawer();
+    case 'export-show': { const sh = (st.settings.shows || []).find(x => x.id === btn.dataset.show); if (!sh) return; return saveFile(`rift-till-${sh.name.replace(/[^A-Za-z0-9]+/g, '-').toLowerCase()}-${sh.start.slice(0, 10)}.csv`, historyCSV(showDeals(sh))); }
+    case 'sync': return syncCards(btn);
+    case 'cache-img': return cacheImages(btn);
+    case 'import': $('fileIn').value = ''; return $('fileIn').click();
+    case 'export-pack': return saveFile(`rift-till-cards-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify({ riftTill: 1, exportedAt: new Date().toISOString(), sets: st.sets, cards: st.cards.map(stripCard), prices: st.prices }));
+    case 'cm-fetch': return fetchCardmarket(btn);
+    case 'export-cm': return exportCardmarket();
+    case 'export-inv': return saveFile(`rift-till-inventory-${new Date().toISOString().slice(0, 10)}.csv`, inventoryCSV());
+    case 'loc-add': return addLocation();
+    case 'loc-rm': return removeLocation(+btn.dataset.locI);
+    case 'export-prices': return saveFile(`rift-till-prices-${new Date().toISOString().slice(0, 10)}.csv`, priceListCSV());
+    case 'template': return saveFile('rift-till-price-template.csv', templateCSV());
+    case 'export-history': return saveFile(`rift-till-deals-${new Date().toISOString().slice(0, 10)}.csv`, historyCSV());
+    case 'copy-history': return copyText(historyCSV());
+    case 'wipe':
+      if (Date.now() - (st.confirm.wipe || 0) > 3500) { st.confirm.wipe = Date.now(); renderDrawer(); setTimeout(() => st.drawer && renderDrawer(), 3600); return; }
+      Sync.forget(); await DB.clear('kv'); await DB.clear('img'); objUrls.clear();
+      try { localStorage.removeItem(LS_DRAFT); } catch (e) {}
+      st.prices = {}; st.history = []; st.meta = {}; st.inv = []; st.phist = []; st.invSession.clear(); st.cm = { guide: null, products: null, guideAt: '', productsAt: '', report: '' }; st.settings = { ...DEFAULT_SETTINGS }; st.draft = { sell: [], buy: [] }; st.last = null;
+      loadSample(); st.confirm.wipe = 0; renderDrawer(); render(); renderDeal(); toast('All data erased');
+  }
+}
+const stripCard = c => { const { key, ...rest } = c; return rest; };
+
+/* ---------- Riftcodex sync ---------- */
+function setStatus(msg) { syncLog = msg; const s = $('syncStatus'); if (s) s.textContent = msg; }
+async function getJSON(url) {
+  const r = await fetch(url, { headers: { Accept: 'application/json' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+function fromRiftcodexSet(s) {
+  const id = String(s.set_id || s.code || s.id_code || s.abbreviation || '').toUpperCase();
+  return { id, name: s.name || s.label || id, date: (s.published_on || s.release_date || s.released_at || '').slice(0, 10), count: s.card_count || s.cards || 0, promo: PROMO_IDS.has(id) || /promo/i.test(s.name || '') };
+}
+function fromRiftcodexCard(it) {
+  const set = String(it.set?.set_id || '').toUpperCase() || String(it.riftbound_id || '').split('-')[0].toUpperCase();
+  let code = normCode(it.public_code) || (() => { const p = String(it.riftbound_id || '').split('-'); return p.length >= 2 ? normCode(p[0] + '-' + p[1]) : null; })();
+  if (!code) return null;
+  const num = parseInt(code.split('-')[1], 10) || it.collector_number || 0;
+  const cl = it.classification || {};
+  const doms = (Array.isArray(cl.domain) ? cl.domain : cl.domain ? [cl.domain] : []).map(domName);
+  const md = it.metadata || {};
+  const variant = md.signature ? 'Signature' : md.overnumbered ? 'Overnumbered' : md.alternate_art ? 'Alt art' : '';
+  return {
+    code, set, num, name: String(it.name || code).replace(/\s*\((Signature|Overnumbered|Alternate Art|Alt Art)\)\s*$/i, ''),
+    domains: doms.length ? doms : ['Colourless'], type: cl.type || '', cat: typeCat(cl.type || cl.supertype), rarity: cl.rarity || '',
+    cost: it.attributes?.energy ?? null, might: it.attributes?.might ?? null, img: it.media?.image_url || '', variant, setLabel: it.set?.label || '',
+  };
+}
+function fromTcgProduct(p, abbr) {
+  const ext = {}; for (const e of (p.extendedData || [])) ext[e.name] = e.value;
+  if (!ext.Number || !abbr) return null;
+  const code = normCode(String(ext.Number).split('/')[0], abbr);
+  if (!code) return null;
+  const m = String(p.name || '').match(/^(.*?)\s*\(([^)]*)\)\s*$/);
+  const name = (m ? m[1] : p.name || code).trim();
+  const doms = String(ext.Domain || '').split(/[;,\/|]+/).map(x => x.trim()).filter(Boolean).map(domName);
+  const n = v => (v === undefined || v === '' || isNaN(+v)) ? null : +v;
+  return {
+    code, set: abbr, num: parseInt(code.split('-')[1], 10), name, variant: m ? m[2] : '',
+    domains: doms.length ? doms : ['Colourless'], type: ext['Card Type'] || '', cat: typeCat(ext['Card Type']), rarity: ext.Rarity || '',
+    cost: n(ext['Energy Cost']), might: n(ext.Might), img: p.imageUrl || '', tcgId: p.productId,
+  };
+}
+function addUnique(map, c) {
+  let code = c.code, i = 2;
+  while (map.has(code)) code = `${c.code}~${i++}`;
+  c.code = code; map.set(code, c);
+}
+async function syncCards(btn) {
+  btn.disabled = true;
+  try {
+    setStatus('Fetching the set list…');
+    const groups = (await getJSON(`${TCG}/groups`)).results || [];
+    const sets = [], cards = new Map();
+    let i = 0;
+    for (const g of groups) {
+      i++;
+      const abbr = String(g.abbreviation || '').toUpperCase(); if (!abbr) continue;
+      TCG_GROUPS[g.groupId] = abbr;
+      setStatus(`Fetching ${g.name} (${i} of ${groups.length})…`);
+      const prods = (await getJSON(`${TCG}/${g.groupId}/products`)).results || [];
+      let n = 0;
+      for (const p of prods) { const c = fromTcgProduct(p, abbr); if (c) { addUnique(cards, c); n++; } }
+      if (n) sets.push({ id: abbr, name: g.name, date: String(g.publishedOn || '').slice(0, 10), count: n, promo: isPromoSet(abbr, g.name, n) });
+      await new Promise(res => setTimeout(res, 250));
+    }
+    if (!cards.size) throw new Error('no cards came back');
+    applyCards([...cards.values()], sets, 'tcgcsv');
+    setStatus(`Done. ${cards.size.toLocaleString('en-GB')} cards in ${sets.length} sets.`);
+    toast('Card list updated');
+  } catch (e) {
+    setStatus(e instanceof TypeError
+      ? 'TCGCSV doesn\'t accept requests from web pages. Run "Update Rift Till.bat", then press Import file… and select the files it makes (rift-till-cards.json and the two Cardmarket files).'
+      : 'Sync stopped: ' + e.message);
+  } finally { btn.disabled = false; }
+}
+function importTcg(results, groups, replace) {
+  const gInfo = new Map();
+  for (const g of groups) {
+    const abbr = String(g.abbreviation || '').toUpperCase(); if (!abbr) continue;
+    TCG_GROUPS[g.groupId] = abbr; gInfo.set(abbr, g);
+  }
+  const fresh = replace || st.sample;
+  const merged = new Map(fresh ? [] : st.cards.map(c => [c.code, c]));
+  const byTcg = new Map([...merged.values()].filter(c => c.tcgId).map(c => [c.tcgId, c.code]));
+  let n = 0;
+  for (const p of results) {
+    const c = fromTcgProduct(p, TCG_GROUPS[p.groupId]); if (!c) continue;
+    if (byTcg.has(c.tcgId)) { c.code = byTcg.get(c.tcgId); merged.set(c.code, c); } else addUnique(merged, c);
+    n++;
+  }
+  if (!n) throw new Error('no cards in that file');
+  const counts = new Map(); for (const c of merged.values()) counts.set(c.set, (counts.get(c.set) || 0) + 1);
+  const old = new Map((fresh ? [] : st.sets).map(x => [x.id, x]));
+  const sets = [...counts].map(([id, cnt]) => {
+    const g = gInfo.get(id), o = old.get(id);
+    return g ? { id, name: g.name, date: String(g.publishedOn || '').slice(0, 10), count: cnt, promo: isPromoSet(id, g.name, cnt) }
+      : o ? { ...o, count: cnt } : { id, name: id, date: '', count: cnt, promo: isPromoSet(id, '', cnt) };
+  });
+  applyCards([...merged.values()], sets, 'tcgcsv-file');
+  setStatus(`Imported ${n.toLocaleString('en-GB')} cards in ${sets.length} sets.`); toast('Card list updated');
+}
+function isPromoSet(id, name, n) { return PROMO_IDS.has(id) || /promo|bundle/i.test(name || '') || n < 60; }
+
+async function syncRiftcodex(btn) {
+  btn.disabled = true;
+  try {
+    setStatus('Fetching sets…');
+    let sets = [];
+    try { const s = await getJSON(`${API}/sets?size=100`); sets = (s.items || s).map(fromRiftcodexSet).filter(x => x.id); } catch (e) { if (e instanceof TypeError) throw e; }
+    const cards = []; let page = 1, pages = 1;
+    do {
+      setStatus(`Fetching cards… page ${page} of ${pages}`);
+      const r = await getJSON(`${API}/cards?size=100&page=${page}`);
+      pages = r.pages || 1;
+      for (const it of (r.items || [])) { const c = fromRiftcodexCard(it); if (c) cards.push(c); }
+      page++;
+    } while (page <= pages && page < 200);
+    applyCards(cards, sets, 'riftcodex');
+    setStatus(`Done. ${cards.length.toLocaleString('en-GB')} cards in ${st.sets.length} sets.`);
+    toast('Card list updated');
+  } catch (e) {
+    setStatus(e instanceof TypeError
+      ? 'Couldn\'t reach Riftcodex from here. Check the connection, or import a card pack exported from another copy of Rift Till.'
+      : 'Sync stopped: ' + e.message);
+  } finally { btn.disabled = false; }
+}
+function applyCards(cards, sets, source) {
+  const seen = new Map(); for (const c of cards) seen.set(c.code, c);
+  st.cards = [...seen.values()];
+  if (sets && sets.length) st.sets = sets;
+  else { const ids = [...new Set(st.cards.map(c => c.set))]; st.sets = st.sets.filter(s => ids.includes(s.id)); }
+  if (st.sample) { for (const k of Object.keys(st.prices)) if (k.startsWith('SMP-')) delete st.prices[k]; persist('prices'); }
+  st.sample = false; st.meta.syncedAt = new Date().toISOString(); st.meta.source = source;
+  indexCards();
+  persist('cards'); persist('sets'); persist('meta');
+  st.sel = { set: null, domain: null, type: null }; st.step = 'home';
+  if (st.cm.guide && st.cm.products) applyCardmarket();
+  render(); if (st.drawer) renderDrawer();
+}
+async function cacheImages(btn) {
+  const todo = st.cards.filter(c => c.img);
+  btn.disabled = true;
+  let ok = 0, fail = 0, i = 0, consecutiveFail = 0, stop = false;
+  const worker = async () => {
+    while (!stop && i < todo.length) {
+      const c = todo[i++];
+      if (await DB.get('img', c.code)) { ok++; continue; }
+      try {
+        const r = await fetch(c.img, { mode: 'cors' }); if (!r.ok) throw new Error();
+        const b = await r.blob(); await DB.put('img', c.code, b); ok++; consecutiveFail = 0;
+      } catch (e) { fail++; consecutiveFail++; if (consecutiveFail >= 12 && ok === 0) stop = true; }
+      if ((ok + fail) % 10 === 0) setStatus(`Saving card art… ${ok + fail} of ${todo.length}`);
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  btn.disabled = false;
+  if (stop) setStatus('The art host won\'t let the till save copies, so card art will only show while online. Everything else works offline.');
+  else setStatus(`Saved art for ${ok.toLocaleString('en-GB')} cards${fail ? `, ${fail} failed` : ''}.`);
+}
+
+/* ---------- import ---------- */
+$('fileIn').addEventListener('change', async e => {
+  for (const f of [...e.target.files]) {
+    const text = await f.text();
+    try {
+      if (/^\s*[\[{]/.test(text)) importJSON(JSON.parse(text));
+      else importCSV(text);
+    } catch (err) { setStatus(`Couldn't read ${f.name}: ${err.message}`); toast('Import failed'); }
+  }
+  if (st.drawer) renderDrawer();
+});
+function importJSON(o) {
+  if (o && o.riftTillBackup) return restoreBackup(o);
+  if (importCardmarket(o)) return;
+  if (o && o.riftTillTcg) {
+    const groups = Array.isArray(o.groups) ? o.groups : (o.groups && o.groups.results) || [];
+    return importTcg((o.pages || []).flatMap(pg => (pg && pg.results) || []), groups, true);
+  }
+  if (o && Array.isArray(o.results) && o.results.some(x => x && x.extendedData)) return importTcg(o.results, [], false);
+  if (o && o.riftTill) {
+    applyCards(o.cards || [], o.sets || [], 'pack');
+    if (o.prices && Object.keys(o.prices).length) { st.prices = o.prices; st.meta.pricesAt = new Date().toISOString(); persist('prices'); persist('meta'); }
+    setStatus(`Imported card pack: ${st.cards.length} cards, ${Object.keys(st.prices).length} prices.`); toast('Card pack imported'); return;
+  }
+  const items = Array.isArray(o) ? o.flatMap(x => x.items || [x]) : (o.items || []);
+  const cards = items.map(fromRiftcodexCard).filter(Boolean);
+  if (!cards.length) throw new Error('no cards found');
+  const merged = new Map(st.sample ? [] : st.cards.map(c => [c.code, c]));
+  cards.forEach(c => merged.set(c.code, c));
+  applyCards([...merged.values()], st.sample ? [] : st.sets, 'file');
+  setStatus(`Imported ${cards.length} cards.`); toast('Cards imported');
+}
+function parseCSV(text) {
+  const rows = []; let row = [], cell = '', q = false;
+  const delim = (text.split('\n')[0].match(/;/g) || []).length > (text.split('\n')[0].match(/,/g) || []).length ? ';' : (text.split('\n')[0].includes('\t') ? '\t' : ',');
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === delim) { row.push(cell); cell = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim() !== ''));
+}
+function importCSV(text) {
+  const rows = parseCSV(text.replace(/^﻿/, ''));
+  if (rows.length < 2) throw new Error('no rows');
+  const head = rows[0].map(h => h.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''));
+  const col = (...names) => { for (const n of names) { const i = head.indexOf(n); if (i >= 0) return i; } return -1; };
+  const C = {
+    code: col('code', 'card_code', 'card_id', 'id', 'cardcode', 'public_code', 'riftbound_id'),
+    set: col('set', 'set_code', 'setcode', 'expansion'), num: col('number', 'num', 'card_number', 'no', 'collector_number'),
+    name: col('name', 'card_name', 'cardname', 'card'),
+    sell: col('sell', 'sell_price', 'price', 'our_price', 'sale_price'), buy: col('buy', 'buy_price', 'buylist', 'offer'),
+    cm: col('cm', 'cardmarket', 'cm_price', 'trend', 'cm_trend', 'market', 'cm_uk'),
+    sellFoil: col('sell_foil', 'foil_sell', 'foil_price'), buyFoil: col('buy_foil', 'foil_buy'), cmFoil: col('cm_foil', 'foil_cm', 'foil_trend'),
+    domain: col('domain', 'domains', 'colour', 'color'), type: col('type', 'card_type'), rarity: col('rarity'), cost: col('cost', 'energy'),
+  };
+  const num = v => { if (v == null) return undefined; const s = String(v).replace(/[£€$,\s]/g, '').replace(/(\d),(\d{2})$/, '$1.$2'); if (s === '') return undefined; const n = parseFloat(s); return isNaN(n) ? undefined : n; };
+  let priced = 0, created = 0, skipped = 0;
+  const newCards = [];
+  for (const r of rows.slice(1)) {
+    const get = i => i >= 0 ? (r[i] ?? '').trim() : '';
+    const setv = get(C.set);
+    let code = normCode(get(C.code), setv) || normCode(get(C.num), setv) || normCode(setv) || (setv && get(C.num) ? normCode(setv + '-' + get(C.num)) : null);
+    if (!code) { skipped++; continue; }
+    const p = {};
+    for (const k of ['sell', 'buy', 'cm', 'sellFoil', 'buyFoil', 'cmFoil']) { const v = num(get(C[k])); if (v !== undefined) p[k] = v; }
+    if (Object.keys(p).length) { st.prices[code] = { ...(st.prices[code] || {}), ...p }; priced++; }
+    if (!st.byCode.has(code) || st.sample) {
+      const name = get(C.name);
+      if (name && (C.domain >= 0 || C.type >= 0)) {
+        const doms = get(C.domain).split(/[\/|;,]+/).map(s => s.trim()).filter(Boolean).map(domName);
+        newCards.push({ code, set: code.split('-')[0], num: parseInt(code.split('-')[1], 10), name, domains: doms.length ? doms : ['Colourless'], type: get(C.type), cat: typeCat(get(C.type)), rarity: get(C.rarity), cost: num(get(C.cost)) ?? null, might: null, img: '', variant: '' });
+        created++;
+      }
+    }
+  }
+  if (newCards.length) {
+    const base = st.sample ? [] : st.cards;
+    applyCards([...base, ...newCards], st.sample ? [] : st.sets, 'csv');
+  }
+  st.meta.pricesAt = new Date().toISOString(); persist('prices'); persist('meta');
+  const msg = `Imported ${priced} prices${created ? `, added ${created} cards` : ''}${skipped ? `, skipped ${skipped} rows with no card code` : ''}.`;
+  setStatus(msg); toast(msg); render(); renderDeal(); if (st.drawer) renderDrawer();
+}
+
+/* ---------- Cardmarket price guide ---------- */
+const CM_FIELDS = ['trend', 'avg30', 'avg7', 'avg1', 'low', 'avg'];
+function importCardmarket(o) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+  if (Array.isArray(o.priceGuides)) {
+    st.cm.guide = o.priceGuides.map(g => {
+      const x = { id: g.idProduct };
+      for (const f of CM_FIELDS) { if (g[f] != null) x[f] = g[f]; if (g[f + '-foil'] != null) x[f + 'F'] = g[f + '-foil']; }
+      return x;
+    });
+    st.cm.guideAt = o.createdAt || new Date().toISOString();
+  } else if (Array.isArray(o.products)) {
+    st.cm.products = o.products.map(p => ({ id: p.idProduct, name: p.name || '', exp: p.idExpansion }));
+    st.cm.productsAt = o.createdAt || new Date().toISOString();
+  } else return false;
+  applyCardmarket();
+  persist('cm');
+  return true;
+}
+const cmName = s => String(s || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/[^a-z0-9]/g, '');
+const vNum = name => { const m = String(name).match(/\(\s*v\.?\s*(\d+)\s*\)/i); return m ? +m[1] : 1; };
+function variantRank(c) {
+  const suf = c.code.replace(/^.*?\d+/, '').replace(/~\d+$/, '');
+  return (suf === '' ? 0 : suf.includes('*') ? 100 : 1 + suf.charCodeAt(0)) + (c.variant ? 50 : 0) + c.num / 10000;
+}
+function applyCardmarket() {
+  const have = [st.cm.guide ? 'price guide' : null, st.cm.products ? 'product catalogue' : null].filter(Boolean);
+  if (!st.cm.guide || !st.cm.products) { st.cm.report = `Loaded the ${have.join(' and ')}. Import the ${st.cm.guide ? 'product catalogue (singles)' : 'price guide'} too, so prices can be matched to cards.`; return; }
+  if (st.sample) { st.cm.report = 'Both Cardmarket files are loaded. Sync or import the real card list and prices will be matched to it.'; return; }
+  for (const k of Object.keys(st.prices)) { const p = st.prices[k]; delete p.cm; delete p.cmFoil; delete p.cmId; delete p.foilOnly; if (!Object.keys(p).length) delete st.prices[k]; }
+  const fig = st.settings.cmFig || 'trend';
+  const guide = new Map(st.cm.guide.map(g => [g.id, g]));
+  const setNames = new Map();
+  for (const [sid, arr] of st.bySet) { const m = new Map(); for (const c of arr) { const k = cmName(c.name); if (!m.has(k)) m.set(k, []); m.get(k).push(c); } setNames.set(sid, m); }
+  const byExp = new Map();
+  for (const p of st.cm.products) { if (!byExp.has(p.exp)) byExp.set(p.exp, []); byExp.get(p.exp).push(p); }
+  let priced = 0, short = 0, fo = 0, fell = 0; const setsHit = new Set();
+  // Pair each Cardmarket expansion with at most one set, best name overlap first,
+  // so promo expansions that reuse main-set names can't overwrite main-set prices.
+  const pairs = [];
+  for (const [exp, prods] of byExp) {
+    const names = new Set(prods.map(p => cmName(p.name)));
+    for (const [sid, m] of setNames) {
+      let n = 0; for (const k of names) if (m.has(k)) n++;
+      const cover = n / names.size, fill = n / m.size;
+      if (n >= 3 && cover >= 0.3) pairs.push({ exp, sid, score: cover + fill });
+    }
+  }
+  pairs.sort((a, b) => b.score - a.score);
+  const expTaken = new Map(), setTaken = new Set();
+  for (const x of pairs) if (!expTaken.has(x.exp) && !setTaken.has(x.sid)) { expTaken.set(x.exp, x.sid); setTaken.add(x.sid); }
+  const expSkip = byExp.size - expTaken.size;
+  for (const [exp, prods] of byExp) {
+    const best = expTaken.get(exp); if (!best) continue;
+    setsHit.add(best);
+    const m = setNames.get(best);
+    const groups = new Map();
+    for (const p of prods) { const k = cmName(p.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    for (const [k, ps] of groups) {
+      const cs = m.get(k); if (!cs) continue;
+      ps.sort((a, b) => vNum(a.name) - vNum(b.name) || a.id - b.id);
+      const cards = [...cs].sort((a, b) => variantRank(a) - variantRank(b));
+      if (cards.length > ps.length) short += cards.length - ps.length;
+      for (let i = 0; i < Math.min(ps.length, cards.length); i++) {
+        const p0 = st.prices[cards[i].code] || (st.prices[cards[i].code] = {});
+        p0.cmId = ps[i].id;
+        const g = guide.get(ps[i].id); if (!g) continue;
+        // Cardmarket gives 0, not null, for a finish that never sells (e.g. normal copies of foil-only Overnumbered cards), so 0 counts as no data and a missing figure falls back to the next average.
+        // The lowest listing is only used when chosen: it is filled in even for a finish nobody has sold.
+        const pick = sfx => { for (const f2 of [fig, 'trend', 'avg30', 'avg7', 'avg1', 'avg']) { const v = g[f2 + sfx]; if (v != null && v > 0) return [v, f2 !== fig]; } return [null, false]; };
+        const [n, nFb] = pick(''), [f, fFb] = pick('F');
+        if (n == null && f == null) continue;
+        const p = p0;
+        const byRarity = isFoilRarity(cards[i].code);
+        if (n != null && !(byRarity && f != null)) p.cm = n; else { p.cm = f ?? n; p.foilOnly = true; fo++; }
+        if (f != null) p.cmFoil = f;
+        if (n != null ? nFb : fFb) fell++;
+        priced++;
+      }
+    }
+  }
+  st.meta.pricesAt = new Date().toISOString();
+  persist('prices'); persist('meta');
+  recordPriceSnapshot();
+  st.cm.report = `Priced ${priced.toLocaleString('en-GB')} cards from the Cardmarket ${CM_FIGS[fig].toLowerCase()} in ${[...setsHit].join(', ') || 'no sets'}.`
+    + (short ? ` ${short} alternate versions had no separate Cardmarket listing and are unpriced.` : '')
+    + (fo ? ` ${fo} cards are foil-only (rare or better, or only ever sold as foil), so their foil price is used.` : '')
+    + (fell ? ` ${fell} had no ${CM_FIGS[fig].toLowerCase()}, so the next available figure was used.` : '')
+    + (expSkip ? ` ${expSkip} Cardmarket expansion${expSkip === 1 ? '' : 's'} had no matching set in your card list, so ${expSkip === 1 ? 'it was' : 'they were'} skipped.` : '');
+  { const hc = priceHealth(); const n = hc.unpriced.length + hc.mixups.length; if (n) st.cm.report += ' Price check: ' + [hc.mixups.length ? `${hc.mixups.length} possible version mix-up${hc.mixups.length === 1 ? '' : 's'}` : '', hc.unpriced.length ? `${hc.unpriced.length} card${hc.unpriced.length === 1 ? '' : 's'} with no price` : ''].filter(Boolean).join(', ') + ' (see Price check below).'; }
+  renderDeal(); if (st.step === 'grid' || st.step === 'search') renderStage();
+}
+async function fetchCardmarket(btn) {
+  btn.disabled = true;
+  try {
+    setCmStatus('Downloading the Cardmarket price guide…');
+    const g = await getJSON(CM_URLS.guide);
+    setCmStatus('Downloading the product catalogue…');
+    const p = await getJSON(CM_URLS.products);
+    importCardmarket(g); importCardmarket(p);
+    toast('Cardmarket prices updated');
+  } catch (e) {
+    st.cm.report = 'Couldn\'t download from Cardmarket from here. Download the Riftbound "Price Guide" and "Product Catalogue (singles)" from cardmarket.com/Data/Download, then press Import Cardmarket files and pick both.';
+  } finally { btn.disabled = false; if (st.drawer) renderDrawer(); }
+}
+function setCmStatus(msg) { const el = $('cmStatus'); if (el) el.textContent = msg; }
+function priceListCSV() {
+  const fig = st.settings.cmFig || 'trend', mult = Number(st.settings.cmMult) || 1;
+  const out = [['code', 'set', 'name', 'rarity', `cm_${fig}`, `cm_${fig}_foil`, 'cm_converted', 'cm_foil_converted', 'sell', 'buy', 'sell_foil', 'buy_foil']];
+  const sets = orderedSets().map(x => x.id);
+  const cards = [...st.cards].sort((a, b) => sets.indexOf(a.set) - sets.indexOf(b.set) || a.num - b.num || a.code.localeCompare(b.code));
+  const f2 = v => v == null ? '' : (Math.round(v * 100) / 100).toFixed(2);
+  for (const c of cards) {
+    const p = st.prices[c.code] || {};
+    out.push([c.code, c.set, c.name + (c.variant ? ` (${c.variant})` : ''), c.rarity, f2(p.cm), f2(p.cmFoil), f2(p.cm != null ? p.cm * mult : null), f2(p.cmFoil != null ? p.cmFoil * mult : null),
+      f2(priceFor(c.code, false, 'sell').v), f2(priceFor(c.code, false, 'buy').v), f2(priceFor(c.code, true, 'sell').v), f2(priceFor(c.code, true, 'buy').v)]);
+  }
+  return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- export ---------- */
+const csvCell = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+function historyCSV(list = st.history) {
+  const shName = id => ((st.settings.shows || []).find(x => x.id === id) || {}).name || '';
+  const out = [['deal_id', 'completed_at', 'direction', 'code', 'set', 'name', 'foil', 'qty', 'unit_price', 'line_total', 'price_source', 'condition', 'unit_cost', 'paid_by', 'trade_offer', 'show']];
+  for (const h of [...list].reverse()) {
+    for (const [dir, arr] of [['SELL', h.sell], ['BUY', h.buy]]) for (const l of arr)
+      out.push([h.id, h.at, dir, l.code, l.set, l.name, l.foil ? 'Y' : 'N', l.qty, l.unit == null ? '' : l.unit.toFixed(l.src === 'lot' ? 4 : 2), l.total != null ? l.total.toFixed(2) : l.unit == null ? '' : (l.unit * l.qty).toFixed(2), l.src, l.cond || 'NM', l.costN ? l.cost.toFixed(2) : '', h.payBy || '', h.trade ? 'Y' : 'N', shName(h.showId)]);
+  }
+  return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+function templateCSV() {
+  const out = [['code', 'name', 'sell', 'buy', 'cm', 'sell_foil', 'buy_foil']];
+  const sample = st.cards.slice(0, 5);
+  for (const c of sample) { const p = st.prices[c.code] || {}; out.push([c.code, c.name, p.sell ?? '', p.buy ?? '', p.cm ?? '', p.sellFoil ?? '', p.buyFoil ?? '']); }
+  return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+let dl = null;
+async function saveFile(name, data) {
+  if (window.claude && window.claude.use) {
+    if (dl === null) { try { dl = await window.claude.use('downloads'); } catch (e) { dl = false; } }
+    if (dl) {
+      try { await dl.save({ filename: name, data }); toast('Saved ' + name); return true; } catch (e) { if (e.code !== 'declined') toast('Couldn\'t save the file here.'); return false; }
+    }
+  }
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type: name.endsWith('.json') ? 'application/json' : 'text/csv' }));
+    a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    return true;
+  } catch (e) { toast('Couldn\'t save the file'); return false; }
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied'); }
+  catch (e) { toast('Copy was blocked here; use Export instead'); }
+}
+
+/* ---------- sample cards (invented, for trying the flow) ---------- */
+function loadSample() {
+  const names = {
+    Fury: ['Cinder Brawler', 'Ashfield Raider', 'Molten Hound', 'Scorch Gauntlet', 'Flash Fire', 'Heat Surge', 'Fury Rune'],
+    Body: ['Ironhide Bruiser', 'Quarry Giant', 'Boulder Pup', 'Studded Bracers', 'Brute Force', 'Stand Firm', 'Body Rune'],
+    Calm: ['Reedwater Monk', 'Still Pond Sage', 'Mistvale Warden', 'Jade Prayer Beads', 'Quiet Mind', 'Tidal Respite', 'Calm Rune'],
+    Chaos: ['Grinning Trickster', 'Rift Gremlin', 'Hollow Jester', 'Cursed Coin', 'Wild Gamble', 'Smoke and Mirrors', 'Chaos Rune'],
+    Mind: ['Clockwork Scholar', 'Lens Adept', 'Gearwright Tinker', 'Brass Astrolabe', 'Second Thought', 'Overclock', 'Mind Rune'],
+    Order: ['Lantern Sentinel', 'Oathbound Squire', 'Gilded Captain', 'Banner of Accord', 'Royal Decree', 'Close Ranks', 'Order Rune'],
+  };
+  const kinds = ['Unit', 'Unit', 'Unit', 'Gear', 'Spell', 'Spell', 'Rune'];
+  const cards = []; let n = 1; const prices = {};
+  for (const d of DOMAINS.slice(0, 6)) names[d].forEach((nm, i) => {
+    const code = 'SMP-' + pad3(n);
+    cards.push({ code, set: 'SMP', num: n, name: nm, domains: [d], type: kinds[i], cat: kinds[i], rarity: '', cost: kinds[i] === 'Rune' ? null : (n % 5) + 1, might: null, img: '', variant: '' });
+    prices[code] = { sell: kinds[i] === 'Rune' ? 0.1 : Math.round(((n * 37) % 90 + 10)) / 20, cm: Math.round(((n * 53) % 80 + 8)) / 20 };
+    n++;
+  });
+  [['The Ember Regent', ['Fury', 'Order'], 'Legend'], ['The Tide Seer', ['Calm', 'Mind'], 'Legend'], ['Sunken Arena', ['Colourless'], 'Battlefield'], ['Broken Causeway', ['Colourless'], 'Battlefield']].forEach(([nm, doms, ty]) => {
+    const code = 'SMP-' + pad3(n);
+    cards.push({ code, set: 'SMP', num: n, name: nm, domains: doms, type: ty, cat: ty, rarity: '', cost: null, might: null, img: '', variant: '' });
+    prices[code] = { sell: ty === 'Legend' ? 6.5 : 0.75 };
+    n++;
+  });
+  st.cards = cards; st.sets = [{ id: 'SMP', name: 'Sample cards', date: '', count: cards.length }];
+  if (!Object.keys(st.prices).length) st.prices = prices;
+  st.sample = true; indexCards();
+}
+
+/* ---------- selling from stock ---------- */
+const stockMode = () => st.target === 'sell' && st.settings.sellFromStock !== false;
+const vkey = (code, foil, cond) => `${code}|${foil ? 1 : 0}|${cond || 'NM'}`;
+function dealQtyV(code, foil, cond) { return st.draft.sell.filter(l => l.code === code && effFoil(l) === !!foil && lcond(l) === cond).reduce((a, l) => a + l.qty, 0); }
+// One entry per version you hold (card + finish + condition): how many, where, what you paid, and what's left after this deal.
+function stockVariants() {
+  const m = new Map();
+  for (const x of st.inv) {
+    if (x.qty <= 0) continue;
+    const card = st.byCode.get(x.code); if (!card) continue;
+    const foil = effFoil(x), cond = x.cond || 'NM', k = vkey(x.code, foil, cond);
+    let v = m.get(k);
+    if (!v) { v = { card, code: x.code, foil, cond, qty: 0, costT: 0, costN: 0, locs: new Map() }; m.set(k, v); }
+    v.qty += x.qty; if (x.costN) { v.costT += x.cost * x.costN; v.costN += x.costN; }
+    v.locs.set(x.loc, (v.locs.get(x.loc) || 0) + x.qty);
+  }
+  for (const v of m.values()) { v.cost = v.costN ? Math.round(v.costT / v.costN * 100) / 100 : null; v.inDeal = dealQtyV(v.code, v.foil, v.cond); v.left = v.qty - v.inDeal; }
+  return [...m.values()];
+}
+function stockCodes() { return new Set(st.inv.filter(x => x.qty > 0).map(x => x.code)); }
+function pickerSets() {
+  const vs = visibleSets(); if (!stockMode()) return vs;
+  const by = new Map(); for (const v of stockVariants()) by.set(v.card.set, (by.get(v.card.set) || 0) + 1);
+  return vs.filter(s => by.has(s.id)).map(s => ({ ...s, count: by.get(s.id), stockCount: true }));
+}
+function pickerPool(set, domain, type) { const cs = filtered(set, domain, type); if (!stockMode()) return cs; const have = stockCodes(); return cs.filter(c => have.has(c.code)); }
+const condIdx = c => CONDS.findIndex(x => x[0] === c);
+function stockResults(set, domain, type) {
+  const codes = new Set(filtered(set, domain, type).map(c => c.code));
+  return stockVariants().filter(v => codes.has(v.code))
+    .sort((a, b) => a.card.num - b.card.num || a.code.localeCompare(b.code) || (a.foil ? 1 : 0) - (b.foil ? 1 : 0) || condIdx(a.cond) - condIdx(b.cond));
+}
+// When nothing in stock matches, fall back to every card so a quick price check still works.
+function stockSearch(q) {
+  const cards = searchCards(q), have = stockCodes(), order = new Map(cards.filter(c => have.has(c.code)).map((c, i) => [c.code, i]));
+  st.searchFallback = !order.size && cards.length > 0;
+  if (st.searchFallback) return cards;
+  return stockVariants().filter(v => order.has(v.code)).sort((a, b) => order.get(a.code) - order.get(b.code) || (a.foil ? 1 : 0) - (b.foil ? 1 : 0) || condIdx(a.cond) - condIdx(b.cond));
+}
+function addResult(r, foil) { if (r && r.card) addCard(r.card, r.foil, r.cond); else if (r) addCard(r, foil); }
+const vLabel = v => [v.foil ? 'Foil' : '', v.cond !== 'NM' ? v.cond : ''].filter(Boolean).join(' · ');
+function locText(v) { const l = [...v.locs.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]); return l.slice(0, 2).join(', ') + (l.length > 2 ? ` +${l.length - 2}` : ''); }
+const leftText = n => n > 0 ? `${n} left` : 'none left';
+function stockTileHTML(v, n) {
+  const c = v.card, p = priceFor(c.code, v.foil, 'sell', { cond: v.cond }), tag = [c.variant, vLabel(v)].filter(Boolean).join(' · ');
+  const margin = p.v != null && v.cost != null ? Math.round((p.v - v.cost) * 100) / 100 : null;
+  return `<button class="tile ${c.img ? '' : 'noimg'} ${v.left <= 0 ? 'out' : ''}" data-i="${n}" data-code="${esc(c.code)}" data-v="${esc(vkey(v.code, v.foil, v.cond))}" data-q="${v.qty}" style="--dc:${domColor(c.domains[0])}" aria-label="${n}: ${esc(c.name)}${tag ? ', ' + esc(tag) : ''}">
+    <span class="idx">${n}</span>${v.inDeal ? `<span class="have">×${v.inDeal}</span>` : ''}
+    <span class="art">${c.img ? `<img alt="" loading="lazy" decoding="async" data-code="${esc(c.code)}">` : ''}<span class="cost">${c.cost ?? ''}</span><span class="ty">${esc(c.cat)}</span></span>
+    <span class="face"><span class="nm">${esc(c.name)}</span>${tag ? `<span class="vtag">${esc(tag)}</span>` : ''}
+    <span class="meta"><span class="left">${leftText(v.left)}</span><span class="money num ${p.v == null ? 'none' : ''}">${money(p.v)}${chgTag(c.code, v.foil)}</span></span>
+    <span class="meta fo"><span>${v.cost != null ? 'paid ' + money(v.cost) : 'cost unknown'}</span>${margin != null ? `<span class="${margin >= 0 ? 'up' : 'down'}">${margin >= 0 ? '+' : '−'}${money(Math.abs(margin))}</span>` : ''}</span>
+    <span class="meta fo"><span>${esc(locText(v))}</span></span></span></button>`;
+}
+function stockRowHTML(v, i) {
+  const c = v.card, p = priceFor(c.code, v.foil, 'sell', { cond: v.cond }), tag = [c.variant, vLabel(v)].filter(Boolean).join(' · ');
+  return `<li><button class="srow ${i === st.hi ? 'hi' : ''}" data-i="${i}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}">
+    <span class="dot"></span>
+    <span class="nm">${esc(c.name)}${tag ? ` <span class="vtag">${esc(tag)}</span>` : ''}<small>${leftText(v.left)} · ${esc(locText(v))}${v.cost != null ? ' · paid ' + money(v.cost) : ''}</small></span>
+    <span class="code">${esc(c.code)}</span>
+    <span class="money num ${p.v == null ? 'none' : ''}">${money(p.v)}${chgTag(c.code, v.foil)}</span></button></li>`;
+}
+function toggleStockMode() {
+  const on = st.settings.sellFromStock !== false;
+  st.settings.sellFromStock = !on; persist('settings');
+  if (st.step === 'search') { st.hi = 0; renderStage(); }
+  else if (st.step === 'grid' || st.step === 'domain' || st.step === 'type' || st.step === 'set') { st.sel = { set: null, domain: null, type: null }; go('set'); }
+  renderCrumbs();
+  toast(!on ? 'Selling from stock: only cards you hold' : 'Showing every card');
+}
+
+/* ---------- price history ---------- */
+// One snapshot of Cardmarket figures per price-guide date, so prices can be compared day to day.
+function recordPriceSnapshot() {
+  const date = String(st.cm.guideAt || new Date().toISOString()).slice(0, 10), fig = st.settings.cmFig || 'trend', p = {};
+  for (const [code, x] of Object.entries(st.prices)) if (x.cm != null || x.cmFoil != null) p[code] = [x.cm ?? null, x.cmFoil ?? null];
+  if (!Object.keys(p).length) return;
+  st.phist = st.phist.filter(s => s.date !== date);
+  st.phist.push({ date, fig, p });
+  st.phist.sort((a, b) => a.date.localeCompare(b.date));
+  if (st.phist.length > 45) st.phist = st.phist.slice(-45);
+  chgCache = null; persist('phist');
+}
+let chgCache = null;
+const CHG = { last: 'since the last update', 7: 'over 7 days', 30: 'over 30 days' };
+function chgBase() {
+  const period = st.settings.chgPeriod || '7', fig = st.settings.cmFig || 'trend';
+  const last = st.phist[st.phist.length - 1];
+  const key = [period, fig, st.phist.length, last ? last.date + last.fig : '', st.cm.guideAt].join('|');
+  if (chgCache && chgCache.key === key) return chgCache;
+  const snaps = st.phist.filter(s => s.fig === fig), latest = snaps[snaps.length - 1];
+  let base = null;
+  if (latest) {
+    if (period === 'last') base = snaps[snaps.length - 2] || null;
+    else { const cut = new Date(new Date(latest.date).getTime() - Number(period) * 864e5).toISOString().slice(0, 10); base = [...snaps].reverse().find(s => s.date <= cut) || null; }
+  }
+  let guide = null;
+  if (st.cm.guide) { guide = new Map(); for (const g of st.cm.guide) guide.set(g.id, g); }
+  chgCache = { key, base, avgF: { last: 'avg1', 7: 'avg7', 30: 'avg30' }[period], guide, period };
+  return chgCache;
+}
+// Change in one card's Cardmarket figure, in pounds: against a saved snapshot when there is one, otherwise against Cardmarket's own average for the period.
+function priceChange(code, foil) {
+  const p = st.prices[code]; if (!p) return null;
+  const b = chgBase(), f = !!foil || isFoilOnly(code), now = f ? (p.cmFoil ?? p.cm) : p.cm;
+  if (now == null || now <= 0) return null;
+  let then = null, src = 'saved';
+  if (b.base && b.base.p[code]) { const [n, fl] = b.base.p[code]; then = f ? (fl ?? n) : n; }
+  if (!(then > 0) && b.guide && p.cmId != null) {
+    const g = b.guide.get(p.cmId);
+    if (g) { const v = f ? (g[b.avgF + 'F'] ?? null) : (g[b.avgF] ?? null); if (v > 0) { then = v; src = 'cm'; } }
+  }
+  if (!(then > 0)) return null;
+  const mult = Number(st.settings.cmMult) || 1;
+  return { then: then * mult, now: now * mult, diff: (now - then) * mult, pct: (now - then) / then * 100, src };
+}
+function chgTag(code, foil) {
+  const c = priceChange(code, foil);
+  if (!c || Math.abs(c.pct) < 5 || c.now < 0.5) return '';
+  const up = c.diff > 0;
+  return `<small class="chg ${up ? 'up' : 'down'}" title="${up ? 'Up' : 'Down'} ${Math.abs(c.pct).toFixed(0)}% ${CHG[st.settings.chgPeriod || '7']}">${up ? '▲' : '▼'}${Math.abs(c.pct).toFixed(0)}%</small>`;
+}
+function priceChangesHTML() {
+  const S = st.settings, b = chgBase(), period = S.chgPeriod || '7';
+  const held = new Map();
+  for (const x of st.inv) { const f = effFoil(x), k = x.code + (f ? '|F' : ''); const r = held.get(k) || { code: x.code, name: x.name, foil: f, qty: 0 }; r.qty += x.qty; held.set(k, r); }
+  let tot = 0; const stock = [];
+  for (const r of held.values()) { const c = priceChange(r.code, r.foil); if (!c) continue; tot += c.diff * r.qty; if (Math.abs(c.diff) >= 0.01) stock.push({ ...r, c }); }
+  stock.sort((a, z) => Math.abs(z.c.diff * z.qty) - Math.abs(a.c.diff * a.qty));
+  const all = [];
+  for (const c of st.cards) { const ch = priceChange(c.code, false); if (ch && ch.now >= 1 && ch.then >= 1) all.push({ card: c, c: ch }); }
+  const up = all.filter(x => x.c.pct > 0).sort((a, z) => z.c.pct - a.c.pct).slice(0, 12);
+  const down = all.filter(x => x.c.pct < 0).sort((a, z) => a.c.pct - z.c.pct).slice(0, 12);
+  const row = (label, c, extra = '') => `<div class="stat"><span>${esc(label)}${extra}</span><b class="${c.diff >= 0 ? 'up' : 'down'}">${money(c.then)} → ${money(c.now)} (${c.diff >= 0 ? '+' : '−'}${Math.abs(c.pct).toFixed(0)}%)</b></div>`;
+  const when = d => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const src = b.base
+    ? `Compared with the Cardmarket prices saved on ${when(b.base.date)}.`
+    : `No saved prices from ${period === 'last' ? 'an earlier update' : period + ' days ago'} yet, so this compares today's figure with Cardmarket's ${period === 'last' ? '1-day' : period + '-day'} average. Every Cardmarket update is now saved, so true day-by-day comparisons build up from here.`;
+  return `<section class="box" id="sec-moves"><h3>Price changes</h3>
+    <div class="row"><select id="chgPeriod" aria-label="Compare prices">${Object.entries(CHG).map(([k, v]) => `<option value="${k}" ${period === k ? 'selected' : ''}>Change ${v}</option>`).join('')}</select></div>
+    ${!st.cm.guideAt ? '<p>Load Cardmarket prices in Settings to see how prices move.</p>' : `<p>${src} Figures are Cardmarket's, in pounds. Cards also show ▲ or ▼ when they've moved 5% or more.</p>
+    <div class="stat"><span><b style="color:var(--fg)">Your stock</b></span><b class="${tot >= 0 ? 'up' : 'down'}">${tot >= 0 ? '+' : '−'}${money(Math.abs(tot))}</b></div>
+    ${stock.slice(0, 12).map(x => row(`${x.name}${x.foil ? ' (foil)' : ''}`, x.c, x.qty > 1 ? ` ×${x.qty}` : '')).join('') || '<p>No price changes for cards in stock.</p>'}
+    <details class="chk"><summary>Biggest rises, cards worth £1 or more</summary>${up.map(x => row(cardLabel(x.card), x.c)).join('') || '<p>None.</p>'}</details>
+    <details class="chk"><summary>Biggest falls, cards worth £1 or more</summary>${down.map(x => row(cardLabel(x.card), x.c)).join('') || '<p>None.</p>'}</details>`}
+  </section>`;
+}
+
+/* ---------- price check ---------- */
+// Looks for the gaps that cost money: cards with no price, unpriced stock, versions of one card
+// whose prices look swapped (a set listed in a different order on Cardmarket), and old price data.
+function priceHealth() {
+  const vis = new Set(visibleSets().map(s => s.id)), sell = c => priceFor(c.code, false, 'sell').v;
+  const unpriced = [], mixups = [];
+  for (const [sid, arr] of st.bySet) {
+    if (!vis.has(sid)) continue;
+    const groups = new Map();
+    for (const c of arr) {
+      if (sell(c) == null) unpriced.push(c);
+      const k = cmName(c.name); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c);
+    }
+    for (const cs of groups.values()) {
+      if (cs.length < 2) continue;
+      const v = [...cs].sort((a, b) => variantRank(a) - variantRank(b));
+      for (let i = 1; i < v.length; i++) {
+        const lo = sell(v[i - 1]), hi = sell(v[i]);
+        if (lo != null && hi != null && lo >= 1 && hi < lo * 0.8) mixups.push({ base: v[i - 1], alt: v[i], lo, hi });
+      }
+    }
+  }
+  const stock = st.inv.filter(x => cardValue(x.code, x.foil, x.cond) == null);
+  const age = st.cm.guideAt ? Math.floor((Date.now() - new Date(st.cm.guideAt)) / 864e5) : null;
+  return { unpriced, mixups, stock, age };
+}
+const cardLabel = c => `${c.code} ${c.name}${c.variant ? ' (' + c.variant + ')' : ''}`;
+function priceCheckHTML() {
+  const h = priceHealth(), li = arr => `<ul>${arr.slice(0, 80).map(t => `<li>${esc(t)}</li>`).join('')}${arr.length > 80 ? `<li>…and ${arr.length - 80} more (in the export)</li>` : ''}</ul>`;
+  const block = (n, [one, many], items, note) => { const title = n === 1 ? one : many; return n ? `<details class="chk"><summary>${n.toLocaleString('en-GB')} ${title}</summary>${note ? `<p>${note}</p>` : ''}${li(items)}</details>` : `<div class="stat"><span>${many[0].toUpperCase() + many.slice(1)}</span><b>none</b></div>`; };
+  return `<section class="box" id="sec-check"><h3>Price check</h3>
+    <div class="stat"><span>Cardmarket prices</span><b style="color:${h.age != null && h.age > 7 ? 'var(--warn)' : 'inherit'}">${h.age == null ? 'not loaded' : h.age === 0 ? 'from today' : `${h.age} day${h.age === 1 ? '' : 's'} old`}</b></div>
+    ${block(h.mixups.length, ['possible version mix-up', 'possible version mix-ups'], h.mixups.map(m => `${cardLabel(m.alt)} is ${money(m.hi)}, less than ${cardLabel(m.base)} at ${money(m.lo)}`), 'A special version priced below the normal card usually means Cardmarket lists that card\'s versions in a different order from the card list. Check Cardmarket, then put the right price in your price list.')}
+    ${block(h.stock.length, ['stock row with no price', 'stock rows with no price'], h.stock.map(x => `${x.code} ${x.name} · ${x.qty} in ${x.loc}`))}
+    ${block(h.unpriced.length, ['card with no price', 'cards with no price'], h.unpriced.map(cardLabel), 'Usually brand-new cards with no Cardmarket sales yet. Only sets ticked under "Sets shown in the picker" are checked.')}
+    <p>Rare, Epic and Showcase cards are only printed in foil, so the till always prices and lists them as foil.</p>
+    <div class="row"><button class="secondary" data-act="export-check">Export the check (CSV)</button></div>
+  </section>`;
+}
+function priceCheckCSV() {
+  const h = priceHealth(), out = [['issue', 'code', 'name', 'detail']];
+  for (const m of h.mixups) out.push(['version mix-up', m.alt.code, m.alt.name, `${money(m.hi)} vs ${m.base.code} ${money(m.lo)}`]);
+  for (const x of h.stock) out.push(['stock with no price', x.code, x.name, `${x.qty} in ${x.loc}`]);
+  for (const c of h.unpriced) out.push(['no price', c.code, c.name, c.variant || '']);
+  return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- payments, shows and summaries ---------- */
+const PAYS = [['cash', 'Cash'], ['card', 'Card'], ['bank', 'Transfer']];
+const PAYL = Object.fromEntries(PAYS);
+const payBy = () => st.draft.payBy || st.settings.payBy || 'cash';
+const sgn = v => (v < 0 ? '−' : '+') + money(Math.abs(v));
+function activeShow() { const S = st.settings; return S.showId ? (S.shows || []).find(x => x.id === S.showId) || null : null; }
+function showDeals(sh) { return st.history.filter(h => h.showId === sh.id); }
+function todayDeals() { const d = new Date().toDateString(); return st.history.filter(h => new Date(h.at).toDateString() === d); }
+function summarize(deals) {
+  const s = { n: deals.length, sold: 0, soldQty: 0, bought: 0, boughtQty: 0, net: 0, pay: { cash: 0, card: 0, bank: 0 }, cost: 0, costedSales: 0, costedQty: 0, buyValue: 0, buyValued: 0 };
+  for (const h of deals) {
+    s.sold += h.totals.sell; s.bought += h.totals.buy; s.net += h.totals.net;
+    const pb = h.payBy || 'cash'; s.pay[pb] = (s.pay[pb] || 0) + h.totals.net;
+    for (const l of h.sell) {
+      s.soldQty += l.qty;
+      const cn = l.costN || 0;
+      if (cn) { const lt = l.total != null ? l.total : (l.unit || 0) * l.qty; s.cost += l.cost * cn; s.costedSales += lt * cn / l.qty; s.costedQty += cn; }
+    }
+    for (const l of h.buy) {
+      s.boughtQty += l.qty;
+      const v = cardValue(l.code, l.foil, l.cond);
+      if (v != null) { s.buyValue += v * l.qty; s.buyValued += l.total != null ? l.total : (l.unit || 0) * l.qty; }
+    }
+  }
+  s.profit = s.costedSales - s.cost;
+  for (const k of ['sold', 'bought', 'net', 'cost', 'costedSales', 'profit', 'buyValue', 'buyValued']) s[k] = Math.round(s[k] * 100) / 100;
+  return s;
+}
+function summaryHTML(s, float) {
+  if (!s.n) return '<p>No deals yet.</p>';
+  const row = (a, b) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`;
+  let h = row('Deals', s.n) + row('Sold', `${s.soldQty} card${s.soldQty === 1 ? '' : 's'} · ${money(s.sold)}`) + row('Bought', `${s.boughtQty} card${s.boughtQty === 1 ? '' : 's'} · ${money(s.bought)}`)
+    + row('Money in, less money out', sgn(s.net));
+  for (const [k, l] of PAYS) if (s.pay[k]) h += row('&nbsp;&nbsp;' + l, sgn(Math.round(s.pay[k] * 100) / 100));
+  if (float != null && float !== '') h += row('Cash tin should hold', money(Number(float) + s.pay.cash));
+  h += row('Profit on cards sold', s.costedQty ? `${sgn(s.profit)}${s.costedQty < s.soldQty ? ` <small style="font-weight:400;color:var(--muted)">(${s.costedQty} of ${s.soldQty} had a cost)</small>` : ''}` : '—');
+  if (s.boughtQty && s.buyValue) h += row("Bought cards' sell value", `${money(s.buyValue)} for ${money(s.buyValued)} paid`);
+  return h;
+}
+function dealExtra(h) {
+  const s = summarize([h]), bits = [PAYL[h.payBy] || ''];
+  if (h.trade) bits.push('trade offer');
+  if (s.costedQty) bits.push('profit ' + sgn(s.profit));
+  const sh = h.showId && (st.settings.shows || []).find(x => x.id === h.showId); if (sh) bits.push(sh.name);
+  const b = bits.filter(Boolean);
+  return b.length ? ' · ' + esc(b.join(' · ')) : '';
+}
+function showSectionHTML() {
+  const S = st.settings, sh = activeShow();
+  const past = (S.shows || []).filter(x => x.end).slice().reverse().slice(0, 12);
+  const dt = iso => new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  let h = `<section class="box" id="sec-show"><h3>${sh ? 'Show in progress' : 'Shows'}</h3>`;
+  if (sh) {
+    h += `<div class="stat"><span><b style="color:var(--fg)">${esc(sh.name)}</b></span><b>since ${esc(dt(sh.start))}</b></div>
+      <p>Deals you complete now count towards this show, on any of your devices.</p>
+      ${summaryHTML(summarize(showDeals(sh)), sh.float)}
+      <div class="row"><button class="primary" data-act="show-end">End show</button><button class="secondary" data-act="export-show" data-show="${esc(sh.id)}">Export its deals (CSV)</button></div>`;
+  } else {
+    const today = todayDeals();
+    h += `<p>Start a show to total up a card show or a locals night: takings by payment method, what should be in the cash tin, and profit on what you sold.</p>
+      <div class="row"><input type="text" id="showName" aria-label="Show name" placeholder="Show name" value="${esc('Show ' + new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}" style="flex:1;min-width:140px">
+      <label style="display:flex;gap:6px;align-items:center">Float £<input type="number" id="showFloat" min="0" step="1" placeholder="0" style="width:80px"></label>
+      <button class="primary" data-act="show-start">Start show</button></div>
+      ${today.length ? `<h3 style="margin-top:6px">Today so far</h3>${summaryHTML(summarize(today))}` : ''}`;
+  }
+  if (past.length) {
+    h += `<h3 style="margin-top:6px">Past shows</h3><ul class="hist">` + past.map(x => {
+      const s = summarize(showDeals(x)), open = st.showOpen === x.id;
+      return `<li><button class="linkbtn" style="text-decoration:none;text-align:left" data-act="show-view" data-show="${esc(x.id)}"><span class="top"><span>${esc(x.name)}</span><span class="money num">${sgn(s.net)}</span></span></button>
+        <small>${esc(dt(x.start))} · ${s.n} deal${s.n === 1 ? '' : 's'}${s.costedQty ? ' · profit ' + sgn(s.profit) : ''}</small>
+        ${open ? `${summaryHTML(s, x.float)}<div class="row"><button class="secondary" data-act="export-show" data-show="${esc(x.id)}">Export its deals (CSV)</button><button class="secondary" data-act="backup">Back up now</button></div>` : ''}</li>`;
+    }).join('') + '</ul>';
+  }
+  return h + '</section>';
+}
+function startShow() {
+  const S = st.settings, name = (($('showName') || {}).value || '').trim() || 'Show ' + new Date().toLocaleDateString('en-GB');
+  const fl = parseFloat((($('showFloat') || {}).value || '').replace(/[£,\s]/g, ''));
+  const sh = { id: 'S' + Date.now().toString(36), name, start: new Date().toISOString(), end: '', float: isNaN(fl) ? null : fl };
+  S.shows = [...(S.shows || []), sh]; if (S.shows.length > 200) S.shows = S.shows.slice(-200);
+  S.showId = sh.id; persist('settings'); renderDrawer(); renderHeader(); toast(`${name} started`);
+}
+function endShow() {
+  const S = st.settings, sh = activeShow(); if (!sh) return;
+  S.shows = S.shows.map(x => x.id === sh.id ? { ...x, end: new Date().toISOString() } : x);
+  S.showId = null; st.showOpen = sh.id; persist('settings'); renderDrawer(); renderHeader();
+  toast(`${sh.name} ended. Its summary is below; a backup now is a good idea`);
+}
+
+/* ---------- condition per copy ---------- */
+function cycleCond(list, code, foil, cond, all = false) {
+  const line = findLine(list, code, foil, cond); if (!line) return;
+  snapshot();
+  const order = CONDS.map(c => c[0]), to = order[(order.indexOf(cond) + 1) % order.length], n = all ? line.qty : 1, arr = st.draft[list];
+  let other = findLine(list, code, foil, to);
+  if (!other) { other = { code, name: line.name, set: line.set, qty: 0, foil: !!foil, cond: to, price: null }; arr.splice(arr.indexOf(line) + 1, 0, other); }
+  other.qty += n; line.qty -= n;
+  if (line.qty <= 0) st.draft[list] = arr.filter(l => l !== line);
+  st.last = { list, code, foil: !!foil, cond: to };
+  saveDraft(); renderDeal();
+  toast(`${line.name}: ${n > 1 ? n + ' copies' : '1 copy'} now ${to} (${condPct(to)}% of the price)`);
+}
+
+/* ---------- backups ---------- */
+function backupData() {
+  return { riftTillBackup: 1, at: new Date().toISOString(), settings: st.settings, inv: st.inv, history: st.history, prices: st.prices, phist: st.phist,
+    sets: st.sample ? [] : st.sets, cards: st.sample ? [] : st.cards.map(stripCard) };
+}
+async function backupNow() {
+  const ok = await saveFile(`rift-till-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(backupData()));
+  if (!ok) return;
+  st.settings.lastBackup = new Date().toISOString(); persist('settings');
+  if (st.drawer) renderDrawer(); else render();
+}
+function restoreBackup(o) {
+  snapshot();
+  if (Array.isArray(o.cards) && o.cards.length) applyCards(o.cards, o.sets || [], 'backup');
+  if (o.prices && typeof o.prices === 'object') { st.prices = o.prices; persist('prices'); }
+  if (Array.isArray(o.inv)) { st.inv = o.inv; persist('inv'); }
+  if (Array.isArray(o.history)) { st.history = o.history; persist('history'); }
+  if (Array.isArray(o.phist)) { st.phist = o.phist; persist('phist'); }
+  if (o.settings && typeof o.settings === 'object') { st.settings = { ...DEFAULT_SETTINGS, ...o.settings }; persist('settings'); }
+  const when = o.at ? new Date(o.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : 'file';
+  setStatus(`Restored the backup from ${when}: ${st.inv.length} stock rows, ${st.history.length} deals.`);
+  toast(`Backup from ${when} restored`); render(); renderDeal();
+}
+function backupDue() {
+  const S = st.settings; if (!st.inv.length && !st.history.length) return 0;
+  const days = S.lastBackup ? Math.floor((Date.now() - new Date(S.lastBackup)) / 864e5) : 999;
+  return days >= 14 ? days : 0;
+}
+
+/* ---------- sync between devices (your Firebase project: Firestore + Google sign-in, locked to your account) ---------- */
+const FB_CONFIG = {
+  apiKey: 'AIzaSyCxD2qrXHcrKPGFdG0rlJ-a4WtK5QWn2EE',
+  authDomain: 'rift-till.firebaseapp.com',
+  projectId: 'rift-till',
+  storageBucket: 'rift-till.firebasestorage.app',
+  messagingSenderId: '449810605222',
+  appId: '1:449810605222:web:734ea788a11caa5f568067',
+};
+const Sync = (() => {
+  const LS_ON = 'riftTill.sync.on';
+  const safe = s => String(s || 'x').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 60) || 'x';
+  const numOf = code => parseInt(String(code).split('-')[1], 10) || 0;
+  const strip = (o, drop) => { const r = {}; for (const k of Object.keys(o)) if (!drop.includes(k)) r[k] = o[k]; return r; };
+  const K = {
+    inv: { list: () => st.inv, id: x => x.id, key: x => `inv-${safe(x.set)}-${Math.floor(numOf(x.code) / 50)}`, clean: x => x, st: 'inv' },
+    deals: { list: () => st.history, id: h => h.id, key: h => 'deal-' + safe(h.id), clean: h => h, st: 'history' },
+    prices: { list: () => Object.keys(st.prices).filter(c => !c.startsWith('SMP-')).map(code => ({ code, ...st.prices[code] })), id: x => x.code, key: x => `px-${safe(x.code.split('-')[0])}-${Math.floor(numOf(x.code) / 100)}`, clean: x => x, st: 'prices' },
+    cards: { list: () => st.sample ? [] : st.cards, id: c => c.code, key: c => `card-${safe(c.set)}-${Math.floor((c.num || 0) / 100)}`, clean: c => strip(c, ['key']), st: 'cards' },
+    sets: { list: () => st.sample ? [] : st.sets, id: s => s.id, key: () => 'sets', clean: s => s, st: 'sets' },
+    phist: { list: () => st.phist, id: s => s.date, key: s => 'ph-' + safe(s.date), clean: s => s, st: 'phist' },
+  };
+  const FROM_ST = { inv: 'inv', history: 'deals', prices: 'prices', cards: 'cards', sets: 'sets', phist: 'phist' };
+  const kindOf = key => key === 'settings' ? 'settings' : key === 'sets' ? 'sets' : key.startsWith('inv-') ? 'inv' : key.startsWith('deal-') ? 'deals' : key.startsWith('px-') ? 'prices' : key.startsWith('card-') ? 'cards' : key.startsWith('ph-') ? 'phist' : null;
+  const S = { F: null, fs: null, auth: null, uid: null, email: '', owner: '', unsub: null, base: {}, tomb: {}, setU: 0, setH: '', dirty: new Map(), remote: new Map(), busy: false, timer: 0, due: 0, state: 'off', msg: '', at: '', ready: false, started: false, authWatch: false, retryT: 0 };
+  for (const k in K) { S.base[k] = new Map(); S.tomb[k] = {}; }
+  let saveT = 0;
+  const isOn = () => { try { return localStorage.getItem(LS_ON) !== '0'; } catch (e) { return true; } };
+  const mark = key => S.dirty.set(key, (S.dirty.get(key) || 0) + 1);
+  // Change detection keeps a short fingerprint of each record rather than a full copy.
+  const hsh = o => { const t = JSON.stringify(o); let h = 0x811c9dc5; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36) + '.' + t.length.toString(36); };
+  function saveState() {
+    clearTimeout(saveT);
+    saveT = setTimeout(() => DB.put('kv', 'sync', { v: 2, owner: S.owner, base: Object.fromEntries(Object.entries(S.base).map(([k, m]) => [k, [...m]])), tomb: S.tomb, setU: S.setU, setH: S.setH, dirty: [...S.dirty.keys()], at: S.at }), 400);
+  }
+  async function loadState() {
+    const o = await DB.get('kv', 'sync'); if (!o || !o.base || o.v !== 2) return false;
+    for (const k in K) { S.base[k] = new Map(o.base[k] || []); S.tomb[k] = (o.tomb && o.tomb[k]) || {}; }
+    S.setU = o.setU || 0; S.setH = o.setH || ''; S.dirty = new Map((o.dirty || []).map(k => [k, 1])); S.at = o.at || ''; S.owner = o.owner || '';
+    return true;
+  }
+  // Starts this device's sync bookkeeping afresh (local data kept), so everything is offered to the account again.
+  function rebase() {
+    for (const k in K) { S.base[k] = new Map(); S.tomb[k] = {}; }
+    S.dirty = new Map(); S.setH = hsh(st.settings); S.setU = st.settingsLoaded ? Date.now() : 0; if (S.setU) mark('settings');
+    for (const k in K) stamp(k);
+  }
+  const hm = iso => iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+  function text() {
+    const n = S.dirty.size, wait = n ? ` ${n} change${n === 1 ? '' : 's'} waiting to send.` : '';
+    switch (S.state) {
+      case 'paused': return 'Sync is off on this device.' + wait;
+      case 'loading': return 'Loading sync…';
+      case 'unavailable': return "Couldn't load sync. Everything is kept on this device; reload the page once you have signal." + wait;
+      case 'signin': return 'Sign in with Google to sync this device.' + wait;
+      case 'domain': return "Google sign-in isn't allowed on this web address yet. Add it under Authentication → Settings → Authorized domains in Firebase.";
+      case 'denied': return `This Google account${S.email ? ' (' + S.email + ')' : ''} isn't allowed to use this till's sync. Sign out and sign in with the account you set it up with.` + wait;
+      case 'connecting': return 'Connecting…' + wait;
+      case 'waiting': return "Can't reach the sync service right now. Everything is kept on this device and sent once it connects." + wait;
+      case 'syncing': return 'Sending changes…' + wait;
+      case 'ok': return n ? 'Connected.' + wait : `Up to date${S.at ? ', last change sent at ' + hm(S.at) : ''}.`;
+      case 'retry': return `Couldn't send changes${S.msg ? ' (' + S.msg + ')' : ''}. Trying again shortly.` + wait;
+      case 'error': return `Sync stopped${S.msg ? ' (' + S.msg + ')' : ''}. Reload the page to reconnect.` + wait;
+      default: return 'Sync is starting…';
+    }
+  }
+  const short = () => ({ ok: S.dirty.size ? 'sync waiting' : 'synced', syncing: 'syncing', paused: 'sync off', signin: 'not signed in', unavailable: 'sync offline', waiting: 'sync waiting', denied: 'sync blocked', domain: 'sync blocked' }[S.state] || 'sync ' + S.state);
+  function setState(state, msg) {
+    S.state = state; S.msg = msg || '';
+    const el = $('syncStat'); if (el) el.textContent = text();
+    renderHeader();
+  }
+  function stamp(kind) {
+    const k = K[kind]; if (!k) return;
+    const base = S.base[kind], tomb = S.tomb[kind], seen = new Set(), now = Date.now();
+    for (const item of k.list()) {
+      const id = k.id(item); seen.add(id);
+      const h = hsh(k.clean(item)), b = base.get(id);
+      // keep what this device last agreed with the server (q0/su/wu/wq), so stock counts can be combined later
+      if (!b || b.h !== h) { const key = k.key(item); base.set(id, { ...(b || tomb[id] || {}), h, u: now, k: key }); mark(key); delete tomb[id]; }
+    }
+    for (const [id, b] of base) if (!seen.has(id)) { base.delete(id); tomb[id] = { ...b, u: now, k: b.k }; delete tomb[id].h; mark(b.k); }
+  }
+  function stampSettings() {
+    const h = hsh(st.settings);
+    if (h !== S.setH) { S.setH = h; S.setU = Date.now(); mark('settings'); }
+  }
+  function changed(stKey) {
+    if (!S.started) return;
+    if (stKey === 'settings') stampSettings();
+    else if (FROM_ST[stKey]) stamp(FROM_ST[stKey]);
+    else return;
+    saveState(); schedule();
+  }
+  function bucket(key) {
+    if (key === 'settings') return { kind: 'settings', settings: st.settings, _u: S.setU };
+    const kind = kindOf(key), k = K[kind], items = new Map(k.list().map(x => [k.id(x), x]));
+    const rows = {}, tomb = {};
+    for (const [id, b] of S.base[kind]) if (b.k === key) { const it = items.get(id); if (it) rows[id] = { ...k.clean(it), _u: b.u }; }
+    for (const [id, t] of Object.entries(S.tomb[kind])) if (t.k === key) tomb[id] = t.u;
+    return { kind, rows, tomb };
+  }
+  const APPLY = {
+    inv(put, del) { const m = new Map(st.inv.map(x => [x.id, x])); for (const id of del) m.delete(id); for (const [id, row] of put) m.set(id, row); st.inv = [...m.values()]; },
+    deals(put, del) { const m = new Map(st.history.map(x => [x.id, x])); for (const id of del) m.delete(id); for (const [id, row] of put) m.set(id, row); st.history = [...m.values()].sort((a, b) => String(b.at).localeCompare(String(a.at))); },
+    prices(put, del) { for (const id of del) delete st.prices[id]; for (const [id, row] of put) { const { code, ...p } = row; st.prices[id] = p; } },
+    cards(put, del) {
+      if (st.sample) { st.cards = []; st.sets = []; for (const c of Object.keys(st.prices)) if (c.startsWith('SMP-')) delete st.prices[c]; st.sample = false; }
+      const m = new Map(st.cards.map(c => [c.code, c])); for (const id of del) m.delete(id); for (const [id, row] of put) m.set(id, row); st.cards = [...m.values()];
+    },
+    phist(put, del) { const m = new Map(st.phist.map(s => [s.date, s])); for (const id of del) m.delete(id); for (const [id, row] of put) m.set(id, row); st.phist = [...m.values()].sort((a, b) => a.date.localeCompare(b.date)); chgCache = null; },
+    sets(put, del) { const m = new Map(st.sets.map(s => [s.id, s])); for (const id of del) m.delete(id); for (const [id, row] of put) m.set(id, row); st.sets = [...m.values()]; },
+  };
+  // Stock rows: quantities changed on two devices are added together rather than the later one winning.
+  // q0 is the quantity this device last agreed with the server, su the server version it agreed at,
+  // wu/wq the version and quantity this device last wrote. A sold-out row counts as quantity 0.
+  function mergeInv(key, data) {
+    const base = S.base.inv, tomb = S.tomb.inv, rows = data.rows || {}, rt = data.tomb || {};
+    const local = new Map(st.inv.map(x => [x.id, x]));
+    const put = [], del = [], metas = new Map(), now = Date.now();
+    let need = false;
+    for (const id of new Set([...Object.keys(rows), ...Object.keys(rt)])) {
+      let R = rows[id] || null; const tR = rt[id];
+      if (R && tR != null && tR > (R._u || 0)) R = null;
+      const rv = R ? (R._u || 0) : tR, Rq = R ? (+R.qty || 0) : 0;
+      const L = local.get(id) || null, m = L ? base.get(id) : tomb[id], Lq = L ? (+L.qty || 0) : 0, lu = m ? m.u : 0;
+      const Rrow = () => { const { _u, ...row } = R; return row; };
+      if (!m) { // never seen on this device
+        if (R) { put.push([id, Rrow()]); metas.set(id, { u: rv, k: key, q0: Rq, su: rv }); }
+        else tomb[id] = { u: rv, k: key, q0: 0, su: rv };
+        continue;
+      }
+      if (rv === m.su || rv === m.wu) { // the server holds a version this device already knows
+        if (rv !== m.su) { m.q0 = m.wq; m.su = rv; }
+        if (lu > rv) need = true;
+        continue;
+      }
+      if (m.q0 == null) { // no shared starting point: the later change wins
+        if (rv > lu) {
+          if (R) { put.push([id, Rrow()]); metas.set(id, { ...m, u: rv, k: key, q0: Rq, su: rv }); if (!L) delete tomb[id]; }
+          else { if (L) { del.push(id); base.delete(id); } tomb[id] = { ...m, u: rv, k: key, q0: 0, su: rv }; delete tomb[id].h; }
+        } else need = true;
+        continue;
+      }
+      const newQ = Lq + (Rq - m.q0);
+      let src = rv > lu ? (R ? Rrow() : L) : (L || (R ? Rrow() : null));
+      if (newQ <= 0 || !src) {
+        if (L) { del.push(id); base.delete(id); }
+        const agrees = !R;
+        tomb[id] = { ...m, u: agrees ? rv : now, k: key, q0: Rq, su: rv }; delete tomb[id].h;
+        if (!agrees) need = true;
+        continue;
+      }
+      const row = { ...src, qty: newQ };
+      if ((row.costN || 0) > newQ) row.costN = newQ;
+      const same = R && newQ === Rq && src !== L;
+      put.push([id, row]); metas.set(id, { ...m, u: same ? rv : now, k: key, q0: Rq, su: rv });
+      if (!L) delete tomb[id];
+      if (!same) need = true;
+    }
+    // anything this device holds for this bucket that the server lacks needs sending
+    for (const [id, b] of base) if (b.k === key && !(id in rows) && !metas.has(id)) { need = true; break; }
+    for (const [id, t] of Object.entries(tomb)) if (t.k === key && !(id in rt) && !(id in rows)) { need = true; break; }
+    if (need) mark(key);
+    if (!put.length && !del.length) return null;
+    APPLY.inv(put, del);
+    const items = new Map(st.inv.map(x => [x.id, x]));
+    for (const [id] of put) { const it = items.get(id), mm = metas.get(id); if (it && mm) { delete mm.h; base.set(id, { ...mm, h: hsh(it) }); } }
+    return 'inv';
+  }
+  // Folds a stored bucket into this device: newer rows win, deletions travel as tombstones.
+  function mergeDoc(key, raw) {
+    if (!raw) return null;
+    const data = JSON.parse(JSON.stringify(raw)), kind = data.kind;
+    if (kind === 'settings') {
+      const ru = data._u || 0;
+      if (ru > S.setU && data.settings) { st.settings = { ...DEFAULT_SETTINGS, ...data.settings }; S.setU = ru; S.setH = hsh(st.settings); return 'settings'; }
+      if (S.setU > ru) mark('settings');
+      return null;
+    }
+    if (kind === 'inv') return mergeInv(key, data);
+    const k = K[kind]; if (!k) return null;
+    const base = S.base[kind], tomb = S.tomb[kind], rows = data.rows || {}, rt = data.tomb || {}, put = [], del = [];
+    for (const [id, r] of Object.entries(rows)) {
+      const ru = r._u || 0, b = base.get(id), t = tomb[id];
+      if ((t && t.u >= ru) || (b && b.u >= ru)) continue;
+      const { _u, ...row } = r; put.push([id, row, ru]);
+    }
+    for (const [id, tu] of Object.entries(rt)) {
+      const b = base.get(id), t = tomb[id];
+      if (b && b.u >= tu) continue;
+      if (!t || t.u < tu) tomb[id] = { u: tu, k: key };
+      if (b) { del.push(id); base.delete(id); }
+    }
+    for (const [id, b] of base) if (b.k === key && !put.some(p => p[0] === id)) { const r = rows[id]; if (!r ? !(rt[id] >= b.u) : (r._u || 0) < b.u) { mark(key); break; } }
+    for (const [id, t] of Object.entries(tomb)) if (t.k === key && !(rt[id] >= t.u) && !(rows[id] && rows[id]._u > t.u)) { mark(key); break; }
+    if (!put.length && !del.length) return null;
+    APPLY[kind](put, del);
+    const items = new Map(k.list().map(x => [k.id(x), x]));
+    for (const [id, , ru] of put) { const it = items.get(id); if (it) { base.set(id, { h: hsh(k.clean(it)), u: ru, k: key }); delete tomb[id]; } }
+    return kind;
+  }
+  // Before a stock bucket is written, note which versions this device is sending; once the server confirms, they become the agreed point.
+  function noteWrite(body) {
+    if (body.kind !== 'inv') return;
+    for (const [id, r] of Object.entries(body.rows)) { const b = S.base.inv.get(id); if (b) { b.wu = r._u; b.wq = +r.qty || 0; } }
+    for (const [id, tu] of Object.entries(body.tomb)) { const t = S.tomb.inv[id]; if (t) { t.wu = tu; t.wq = 0; } }
+  }
+  function confirmWrite(body) {
+    if (!body || body.kind !== 'inv') return;
+    for (const [id, r] of Object.entries(body.rows)) { const b = S.base.inv.get(id); if (b && b.wu === r._u) { b.q0 = b.wq; b.su = b.wu; } }
+    for (const [id, tu] of Object.entries(body.tomb)) { const t = S.tomb.inv[id]; if (t && t.wu === tu) { t.q0 = 0; t.su = tu; } }
+  }
+  function afterRemote(kinds) {
+    if (!kinds.size) return;
+    if (kinds.has('cards') || kinds.has('sets')) indexCards();
+    for (const kind of kinds) persist(kind === 'settings' ? 'settings' : K[kind].st);
+    renderHeader();
+    if (!document.querySelector('.pin')) renderDeal();
+    if (st.step !== 'search') renderStage();
+    const ae = document.activeElement;
+    if (st.drawer && !(ae && ae.matches && ae.matches('#drawerBody input, #drawerBody select'))) renderDrawer();
+  }
+  function localKeys() {
+    const keys = new Set();
+    for (const kind in K) { for (const b of S.base[kind].values()) keys.add(b.k); for (const t of Object.values(S.tomb[kind])) keys.add(t.k); }
+    if (S.setU) keys.add('settings');
+    return keys;
+  }
+  // Each stored document holds one bucket as JSON text, so nothing in the till's data has to fit Firestore's field rules.
+  const decode = d => { try { return d && typeof d.j === 'string' ? JSON.parse(d.j) : null; } catch (e) { return null; } };
+  const colRef = () => S.F.collection(S.fs, 'users', S.uid, 'data');
+  const failMsg = e => (e && (e.code || e.message) || 'unknown').replace(/^firestore\//, '');
+  function subscribe() {
+    if (!S.fs || !S.uid || S.unsub || !isOn()) return;
+    clearTimeout(S.retryT);
+    setState('connecting');
+    const t = setTimeout(() => { if (!S.ready && S.state === 'connecting') setState('waiting'); }, 10000);
+    S.unsub = S.F.onSnapshot(colRef(), { includeMetadataChanges: true }, snap => {
+      const touched = new Set();
+      for (const ch of snap.docChanges()) {
+        if (ch.type === 'removed') { S.remote.delete(ch.doc.id); continue; }
+        const d = decode(ch.doc.data()); if (!d) continue;
+        S.remote.set(ch.doc.id, d);
+        const r = mergeDoc(ch.doc.id, d); if (r) touched.add(r);
+      }
+      if (!snap.metadata.fromCache) {
+        clearTimeout(t);
+        if (!S.ready) {
+          S.ready = true;
+          const have = new Set(snap.docs.map(d => d.id));
+          for (const key of localKeys()) if (!have.has(key)) mark(key);
+        }
+        if (S.state !== 'syncing') setState('ok');
+      } else if (S.ready) { S.ready = false; setState('waiting'); }
+      afterRemote(touched); saveState(); schedule(600);
+    }, err => {
+      clearTimeout(t); S.unsub = null; S.ready = false;
+      const code = err && err.code;
+      if (code === 'permission-denied') setState('denied');
+      else { setState('waiting'); S.retryT = setTimeout(subscribe, 20000); }
+    });
+  }
+  async function push() {
+    if (!S.fs || !S.uid || S.busy || !S.dirty.size || !isOn()) return;
+    if (!S.ready) { if (!S.unsub) subscribe(); return; } // only write once this device has the server's latest copy
+    S.busy = true; setState('syncing');
+    let failed = false;
+    const touched = new Set();
+    try {
+      for (const key of [...S.dirty.keys()]) {
+        const ref = S.F.doc(S.fs, 'users', S.uid, 'data', key);
+        let sent = null, gen = 0;
+        await S.F.runTransaction(S.fs, async tx => {
+          const snap = await tx.get(ref);
+          const remote = snap.exists() ? decode(snap.data()) : undefined;
+          if (remote) { const r = mergeDoc(key, remote); if (r) touched.add(r); }
+          gen = S.dirty.get(key);
+          const body = bucket(key);
+          if (body.kind !== 'settings' && !Object.keys(body.rows).length && !Object.keys(body.tomb).length) { if (snap.exists()) tx.delete(ref); }
+          else {
+            const j = JSON.stringify(body);
+            if (new TextEncoder().encode(j).length > 1000000) throw { code: 'too-big', message: key };
+            noteWrite(body);
+            tx.set(ref, { j, kind: body.kind, at: Date.now() });
+          }
+          sent = body;
+        }, { maxAttempts: 5 });
+        confirmWrite(sent); S.remote.set(key, sent);
+        if (S.dirty.get(key) === gen) S.dirty.delete(key);
+        S.at = new Date().toISOString();
+      }
+    } catch (e) {
+      failed = true;
+      const code = e && e.code;
+      if (code === 'permission-denied') setState('denied');
+      else { setState('retry', failMsg(e)); schedule(30000); }
+    } finally {
+      S.busy = false; afterRemote(touched); saveState();
+      if (!failed) { setState('ok'); if (S.dirty.size) schedule(800); }
+    }
+  }
+  // A pending send is only ever brought forward, so a stream of incoming updates can't keep postponing it.
+  function schedule(ms = 2000) {
+    if (!isOn() || !S.fs || !S.uid) return;
+    const at = Date.now() + ms;
+    if (S.timer && S.due <= at) return;
+    clearTimeout(S.timer); S.due = at;
+    S.timer = setTimeout(() => { S.timer = 0; push(); }, ms);
+  }
+  async function loadFirebase() {
+    if (S.F) return true;
+    try {
+      const F = await import('./firebase.js');
+      const app = F.initializeApp(FB_CONFIG);
+      S.auth = F.getAuth(app);
+      S.fs = F.initializeFirestore(app, { localCache: F.memoryLocalCache() });
+      S.F = F;
+      return true;
+    } catch (e) { return false; }
+  }
+  function onUser(u) {
+    if (!u) {
+      stop(); S.uid = null; S.email = '';
+      if (isOn()) setState('signin');
+      if (st.drawer) renderDrawer();
+      return;
+    }
+    S.email = u.email || '';
+    if (S.uid === u.uid && S.unsub) return;
+    stop(); S.uid = u.uid;
+    if (S.owner && S.owner !== u.uid) rebase(); // a different account: offer everything on this device to it
+    S.owner = u.uid; saveState();
+    if (!isOn()) { setState('paused'); return; }
+    subscribe(); schedule(1500);
+    if (st.drawer) renderDrawer();
+  }
+  async function start() {
+    if (!S.started) {
+      const had = await loadState();
+      S.started = true;
+      if (!had) { S.setH = hsh(st.settings); S.setU = st.settingsLoaded ? 1 : 0; if (S.setU) mark('settings'); }
+      for (const k in K) stamp(k);
+      stampSettings(); saveState();
+    }
+    if (!isOn()) { setState('paused'); return; }
+    if (!S.F) {
+      setState('loading');
+      if (!(await loadFirebase())) { setState('unavailable'); return; }
+      S.F.getRedirectResult(S.auth).catch(e => { if (e && e.code === 'auth/unauthorized-domain') setState('domain'); });
+    }
+    if (!S.authWatch) { S.authWatch = true; S.F.onAuthStateChanged(S.auth, onUser); }
+    else if (S.uid) { subscribe(); schedule(800); }
+    else setState('signin');
+  }
+  async function signIn() {
+    if (!S.F && !(await loadFirebase())) { setState('unavailable'); toast('Sign-in needs a connection'); return; }
+    if (!S.authWatch) { S.authWatch = true; S.F.onAuthStateChanged(S.auth, onUser); }
+    const provider = new S.F.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try { await S.F.signInWithPopup(S.auth, provider); }
+    catch (e) {
+      const code = e && e.code;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') { try { await S.F.signInWithRedirect(S.auth, provider); } catch (e2) { toast("Couldn't sign in: " + (e2.code || e2.message)); } }
+      else if (code === 'auth/unauthorized-domain') setState('domain');
+      else if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') toast("Couldn't sign in: " + (code || e.message));
+    }
+  }
+  async function signOut() {
+    if (!S.F) return;
+    try { await S.F.signOut(S.auth); toast('Signed out. Everything stays on this device.'); } catch (e) { toast("Couldn't sign out"); }
+  }
+  function stop() { clearTimeout(S.timer); S.timer = 0; clearTimeout(S.retryT); if (S.unsub) { S.unsub(); S.unsub = null; } S.ready = false; S.remote.clear(); }
+  function setOn(v) {
+    try { localStorage.setItem(LS_ON, v ? '1' : '0'); } catch (e) {}
+    if (v) start(); else { stop(); setState('paused'); }
+  }
+  function forget() {
+    stop(); try { localStorage.setItem(LS_ON, '0'); } catch (e) {}
+    for (const k in K) { S.base[k] = new Map(); S.tomb[k] = {}; }
+    S.dirty = new Map(); S.setU = 0; S.setH = ''; S.started = false; S.at = ''; S.owner = '';
+    DB.put('kv', 'sync', null); setState('paused');
+  }
+  function now() { if (!S.F || !S.uid) start(); else { if (!S.unsub) subscribe(); schedule(50); } }
+  return { start, changed, text, short, isOn, setOn, forget, now, signIn, signOut, get email() { return S.uid ? S.email : ''; }, get signedIn() { return !!S.uid; }, get state() { return S.state; }, _S: S };
+})();
+window.addEventListener('online', () => Sync.now());
+
+/* ---------- installable app: works with no signal once opened ---------- */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (st.drawer) renderDrawer(); });
+window.addEventListener('appinstalled', () => { installEvt = null; toast('Rift Till installed'); });
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+/* ---------- boot ---------- */
+async function boot() {
+  try { const d = JSON.parse(localStorage.getItem(LS_DRAFT) || 'null'); if (d) { st.draft = d.draft || st.draft; st.target = d.target || 'sell'; } } catch (e) {}
+  render(); renderDeal();
+  await DB.open();
+  const [cards, sets, prices, settings, history, meta, cm, inv, phist] = await Promise.all(['cards', 'sets', 'prices', 'settings', 'history', 'meta', 'cm', 'inv', 'phist'].map(k => DB.get('kv', k)));
+  if (Array.isArray(inv)) st.inv = inv;
+  if (Array.isArray(phist)) st.phist = phist;
+  if (cm) st.cm = { ...st.cm, ...cm };
+  if (settings) st.settings = { ...DEFAULT_SETTINGS, ...settings };
+  st.settingsLoaded = !!settings;
+  if (prices) st.prices = prices;
+  if (history) st.history = history;
+  if (meta) st.meta = meta;
+  if (cards && cards.length) { st.cards = cards; st.sets = sets || []; st.sample = false; indexCards(); }
+  else loadSample();
+  if (!st.sample && st.cm.guide && st.cm.products && st.meta.cmLogic !== 2) { applyCardmarket(); st.meta.cmLogic = 2; persist('meta'); persist('cm'); }
+  render(); renderDeal();
+  Sync.start();
+}
+window.addEventListener('online', renderHeader); window.addEventListener('offline', renderHeader);
+document.addEventListener('pointerdown', async function wl() {
+  document.removeEventListener('pointerdown', wl);
+  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
+});
+boot();
+})();
+</script>
+
+</body></html>
