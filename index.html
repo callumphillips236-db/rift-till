@@ -189,6 +189,7 @@ h2.q em{font-style:normal;color:var(--muted);font-weight:500}
 .net .money{font-family:var(--f-display);font-size:38px;font-weight:700;line-height:1}
 .net.pos .money{color:var(--sell)} .net.neg .money{color:var(--buy)}
 .actions{display:grid;grid-template-columns:1fr auto;gap:8px}
+.actions:has([data-act=park]){grid-template-columns:1fr auto auto}
 .primary{border:0;border-radius:10px;padding:12px 14px;font-weight:600;background:var(--fg);color:var(--bg);display:flex;align-items:center;justify-content:center;gap:10px}
 .primary kbd{background:transparent;color:inherit;border-color:currentColor;opacity:.8}
 .primary.confirm{background:var(--sell);color:#fff}
@@ -280,6 +281,15 @@ small.up,b.up,.up{color:var(--sell)} small.down,b.down,.down{color:var(--buy)}
 .cond{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--muted)}
 .cond.played{border-color:var(--warn);color:var(--warn)}
 .instock{font-size:11px;color:var(--stock);font-weight:600}
+.short{font-size:11px;color:var(--warn);font-weight:700}
+.adjrow,.cashrow,.tradeseg,.parked{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.adjrow input,.cashrow input{width:110px;font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.cashrow input{width:80px}
+.cashrow b{color:var(--fg);font-size:15px}
+.tradeseg{margin-top:8px}
+.parked{padding:8px 16px;border-bottom:1px solid var(--line);background:var(--sunk)}
+.hact{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.mini.confirm{border-color:var(--warn);color:var(--warn)}
 .bulkbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--muted)}
 .bulkbar select,.bulkbar input{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
 .bulkbar input{width:62px}
@@ -408,12 +418,13 @@ const DOMAINS = ['Fury','Body','Calm','Chaos','Mind','Order','Colourless'];
 const TYPES = ['Unit','Gear','Spell','Rune','Legend','Battlefield'];
 const PROMO_IDS = new Set(['PR','OPP','JDG']);
 const LS_DRAFT = 'riftTill.draft.v1';
+const LS_PARK = 'riftTill.parked.v1';
 const DEFAULT_SETTINGS = { buyPct: 50, cmMult: 1, round: 0.05, buyFloor: true, hiddenSets: [], minBuy: 0, cmFig: 'trend',
   locations: ['Unsorted'], loc: 'Unsorted', cond: 'NM', lang: 'English', listPct: 100, listMin: 0.02, locInComment: false,
   invFromBuys: true, buyLoc: 'Unsorted', invDeductSales: true,
   condPct: { MT: 100, NM: 100, EX: 90, GD: 80, LP: 70, PL: 55, PO: 35 },
   bulk: { Common: { buy: 0.01, sell: 0.05 }, Uncommon: { buy: 0.02, sell: 0.10 }, Rare: { buy: 0.10, sell: 0.25 } },
-  autoFx: true, driftPct: 25, event: '', pay: 'Cash', shopName: 'Rift Till' };
+  autoFx: true, driftPct: 25, event: '', pay: 'Cash', shopName: 'Rift Till', tradePct: 65 };
 const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Showcase', 'Promo'];
 const PAYS = ['Cash', 'Card', 'Other'];
 const COND_CYCLE = ['NM', 'EX', 'GD', 'LP', 'PL', 'PO', 'MT'];
@@ -432,7 +443,7 @@ const st = {
   browse: { show: 'all', set: '*', doms: [], type: '*', rar: '*', q: '', sort: 'num', view: 'list', limit: 200 },
   wantForm: { who: '', contact: '', q: '', code: '', foil: false, qty: 1, note: '' }, wantShowDone: false, bulkQty: 10, bulkRar: 'Common', meta: {}, cm: { guide: null, products: null, guideAt: '', productsAt: '', report: '' },
   byCode: new Map(), bySet: new Map(),
-  draft: { sell: [], buy: [] }, last: null, undo: [], inv: [], invSession: new Set(), invFilter: { loc: '*', listed: false },
+  draft: { sell: [], buy: [] }, parked: [], last: null, undo: [], inv: [], invSession: new Set(), invFilter: { loc: '*', listed: false },
   target: 'sell', step: 'home', prevStep: 'home', sel: { set: null, domain: null, type: null },
   options: [], results: [], numBuf: '', numTimer: 0, q: '', hi: 0,
   confirm: { complete: 0, clear: 0 }, drawer: null, sample: false,
@@ -473,6 +484,10 @@ function persist(key) {
 }
 function saveDraft() {
   try { localStorage.setItem(LS_DRAFT, JSON.stringify({ draft: st.draft, target: st.target })); } catch (e) {}
+}
+// Parked deals stay on this device only: they're a customer's pile waiting at the table, not a record.
+function saveParked() {
+  try { localStorage.setItem(LS_PARK, JSON.stringify(st.parked)); } catch (e) {}
 }
 
 /* ---------- helpers ---------- */
@@ -559,20 +574,34 @@ function basePrice(code, foil) {
   return { sell, buy, src };
 }
 const condMult = cond => { const v = (st.settings.condPct || {})[cond || 'NM']; return v == null || isNaN(+v) ? 1 : +v / 100; };
-function priceFor(code, foil, list, cond) {
-  const b = basePrice(code, foil), m = condMult(cond);
+// `pct` is the buy percentage to use instead of the cash one (trade credit). Fixed buy prices scale by trade ÷ cash.
+function priceFor(code, foil, list, cond, pct) {
+  const b = basePrice(code, foil), m = condMult(cond), S = st.settings;
   if (list === 'sell') return b.sell == null ? { v: null, src: 'none' } : { v: roundPrice(b.sell * m, 'sell'), src: b.src };
-  if (b.buy != null) return { v: roundPrice(b.buy * m, 'buy'), src: 'list' };
+  const cashPct = Number(S.buyPct) || 0, usePct = pct == null ? cashPct : Number(pct) || 0, trade = pct != null && usePct !== cashPct;
+  if (b.buy != null) return { v: roundPrice(b.buy * m * (trade && cashPct ? usePct / cashPct : 1), 'buy'), src: trade ? 'trade' : 'list' };
   if (b.sell == null) return { v: null, src: 'none' };
-  let v = roundPrice(b.sell * m * (Number(st.settings.buyPct) || 0) / 100, 'buy');
-  if (st.settings.minBuy && v < st.settings.minBuy) v = st.settings.minBuy;
-  return { v, src: st.settings.buyPct + '%' };
+  let v = roundPrice(b.sell * m * usePct / 100, 'buy');
+  if (S.minBuy && v < S.minBuy) v = S.minBuy;
+  return { v, src: usePct + '%' + (trade ? ' trade' : '') };
 }
+// Trade credit: a deal with cards going both ways pays for the cards it buys at the trade rate, unless switched to cash for this deal.
+const isTrade = (d = st.draft) => d.trade != null ? !!d.trade : d.sell.length > 0 && d.buy.length > 0;
+const dealBuyPct = () => isTrade() ? (Number(st.settings.tradePct) || Number(st.settings.buyPct) || 0) : null;
 function lineUnit(line, list) {
   if (line.price != null) return { v: line.price, src: 'manual' };
   if (line.bulk) { const r = (st.settings.bulk || {})[line.bulk]; const v = r ? r[list] : null; return v == null ? { v: null, src: 'none' } : { v: +v, src: 'bulk' }; }
-  return priceFor(line.code, line.foil, list, line.cond);
+  return priceFor(line.code, line.foil, list, line.cond, list === 'buy' ? dealBuyPct() : null);
 }
+// The deal's discount: £ off ({amt}), percent off the cards sold ({pct}), or "call it £X" ({to}, the final amount).
+function parseAdj(raw) {
+  const v = String(raw || '').replace(/[£,\s]/g, ''); if (!v) return null;
+  let m = v.match(/^=(-?\d+(?:\.\d+)?)$/); if (m) return { to: +m[1] };
+  m = v.match(/^(\d+(?:\.\d+)?)%$/); if (m) return +m[1] ? { pct: +m[1] } : null;
+  m = v.match(/^(\d+(?:\.\d+)?)$/); if (m) return +m[1] ? { amt: +m[1] } : null;
+  return undefined;
+}
+const adjText = a => !a ? '' : a.pct != null ? a.pct + '%' : a.to != null ? '=' + a.to : String(a.amt);
 function totals() {
   const out = {};
   for (const list of ['sell', 'buy']) {
@@ -580,22 +609,33 @@ function totals() {
     for (const l of st.draft[list]) { const u = lineUnit(l, list); qty += l.qty; if (u.v == null) missing += l.qty; else sum += u.v * l.qty; }
     out[list] = { sum: Math.round(sum * 100) / 100, qty, missing };
   }
-  out.net = Math.round((out.sell.sum - out.buy.sum) * 100) / 100;
+  const net0 = out.sell.sum - out.buy.sum, a = st.draft.adj;
+  let adj = 0;
+  if (a && (out.sell.qty || out.buy.qty)) adj = a.pct != null ? out.sell.sum * a.pct / 100 : a.to != null ? net0 - a.to : +a.amt || 0;
+  out.adj = Math.round(adj * 100) / 100;
+  out.net = Math.round((net0 - out.adj) * 100) / 100;
   return out;
 }
 
 /* ---------- deal mutations ---------- */
-// `deal` names a deal completed straight after this snapshot, so undoing it also takes that deal back out of Deals.
-function snapshot(deal) { st.undo.push(JSON.stringify({ d: st.draft, l: st.last, i: st.inv, deal })); if (st.undo.length > 25) st.undo.shift(); }
+// `x.deal` names a deal completed straight after this snapshot, so undoing it also takes that deal back out of Deals;
+// `x.restore` is a deal voided straight after it, which undo puts back.
+function snapshot(x) { st.undo.push(JSON.stringify({ d: st.draft, l: st.last, i: st.inv, p: st.parked, x })); if (st.undo.length > 25) st.undo.shift(); }
 function undo() {
   const s = st.undo.pop(); if (!s) { toast('Nothing to undo'); return; }
   const o = JSON.parse(s); st.draft = o.d; st.last = o.l; if (o.i) { st.inv = o.i; persist('inv'); }
+  if (o.p) { st.parked = o.p; saveParked(); }
   let msg = 'Undone';
-  if (o.deal && st.history.some(h => h.id === o.deal)) {
-    st.history = st.history.filter(h => h.id !== o.deal); persist('history');
-    msg = `Deal ${o.deal} taken back out of Deals and reopened`;
-    if (st.drawer === 'history') renderDrawer();
+  const x = o.x || {};
+  if (x.deal && st.history.some(h => h.id === x.deal)) {
+    st.history = st.history.filter(h => h.id !== x.deal); persist('history');
+    msg = `Deal ${x.deal} taken back out of Deals and reopened`;
   }
+  if (x.restore && !st.history.some(h => h.id === x.restore.id)) {
+    st.history = [...st.history, x.restore].sort((a, b) => String(b.at).localeCompare(String(a.at))); persist('history');
+    msg = `Deal ${x.restore.id} put back`;
+  }
+  if (st.drawer === 'history') renderDrawer();
   saveDraft(); renderDeal(); refreshTiles(); toast(msg);
 }
 function findLine(list, code, foil) { return st.draft[list].find(l => l.code === code && !!l.foil === !!foil); }
@@ -608,8 +648,8 @@ function addCard(card, foil = false) {
   else { line = { code: card.code, name: card.name, set: card.set, qty: 1, foil: !!foil, cond: 'NM', price: null }; st.draft[list].push(line); }
   st.last = { list, code: card.code, foil: !!foil };
   saveDraft(); renderDeal(); refreshTiles(card.code);
-  const u = lineUnit(line, list);
-  toast(`${list === 'sell' ? 'Sell' : 'Buy'}: ${card.name}${foil ? ' (foil)' : ''} ×${line.qty}  ${u.v == null ? 'no price' : money(u.v)}`);
+  const u = lineUnit(line, list), held = list === 'sell' ? heldFor(card.code, foil) : null;
+  toast(`${list === 'sell' ? 'Sell' : 'Buy'}: ${card.name}${foil ? ' (foil)' : ''} ×${line.qty}  ${u.v == null ? 'no price' : money(u.v)}${held != null && held < line.qty ? ` · only ${held} in stock` : ''}`);
 }
 function lastLine() { return st.last && st.last.list !== 'stock' ? findLine(st.last.list, st.last.code, st.last.foil) : null; }
 function bumpLine(list, code, foil, d) {
@@ -695,8 +735,11 @@ function completeDeal() {
     if (l.bulk) o.bulk = l.bulk; return o;
   });
   const entry = { id, at: now.toISOString(), event: S.event || '', pay: S.pay || 'Cash', sell: freeze('sell'), buy: freeze('buy'), totals: { sell: t.sell.sum, buy: t.buy.sum, net: t.net } };
-  snapshot(id);
-  const { notes, cogs } = stockFromDeal(st.draft.sell, st.draft.buy);
+  if (t.adj) { entry.totals.adj = t.adj; entry.adj = adjText(st.draft.adj); }
+  if (st.draft.buy.length && isTrade()) entry.trade = true;
+  snapshot({ deal: id });
+  const { notes, cogs, moves } = stockFromDeal(st.draft.sell, st.draft.buy);
+  if (moves.length) entry.moves = moves;
   for (const l of entry.sell) { const c = cogs.get(l.code + '|' + (l.foil ? 1 : 0)); if (c && c.n) { l.cost = Math.round(c.cost * 100) / 100; l.costN = c.n; } }
   // No cap on history: sync would treat trimmed deals as deletions and remove them from every device.
   st.history.unshift(entry);
@@ -945,12 +988,14 @@ function inventoryCSV() {
   return out.map(x => x.map(csvCell).join(',')).join('\r\n');
 }
 function stockFromDeal(sell, buy) {
-  const S = st.settings, notes = [], cogs = new Map();
+  const S = st.settings, notes = [], cogs = new Map(), moves = [];
   buy = buy.filter(l => !l.bulk); sell = sell.filter(l => !l.bulk);
   if (S.invFromBuys && buy.length) {
     let n = 0; const who = new Set();
     for (const l of buy) {
-      putStock({ code: l.code, foil: !!l.foil, cond: l.cond || 'NM', lang: S.lang, loc: S.buyLoc }, l.qty, l.name, l.set, lineUnit(l, 'buy').v);
+      const cost = lineUnit(l, 'buy').v;
+      putStock({ code: l.code, foil: !!l.foil, cond: l.cond || 'NM', lang: S.lang, loc: S.buyLoc }, l.qty, l.name, l.set, cost);
+      moves.push({ code: l.code, foil: !!l.foil, qty: l.qty });
       n += l.qty; for (const w of openWantsFor(l.code, l.foil)) who.add(w.who);
     }
     notes.push(`${n} bought card${n === 1 ? '' : 's'} added to ${S.buyLoc}`);
@@ -966,6 +1011,7 @@ function stockFromDeal(sell, buy) {
         if (!need) break; const t = Math.min(need, x.qty);
         const a = unitCost(x), k = a == null ? 0 : Math.min(t, x.costN);
         if (k) { c.cost += a * k; c.n += k; x.costN -= k; x.costSum -= a * k; }
+        moves.push({ code: l.code, foil: !!l.foil, qty: -t, cond: x.cond, lang: x.lang, loc: x.loc, name: x.name, set: x.set, ...(k ? { cost: Math.round(a * 10000) / 10000, k } : {}) });
         x.qty -= t; need -= t; taken += t; if (x.listed) wasListed += t; fixCost(x);
       }
       if (c.n) cogs.set(ck, c);
@@ -974,8 +1020,78 @@ function stockFromDeal(sell, buy) {
     if (taken) notes.push(`${taken} sold card${taken === 1 ? '' : 's'} taken out of stock` + (wasListed ? ` (${wasListed} listed on Cardmarket — remove ${wasListed === 1 ? 'that listing' : 'those listings'})` : ''));
   }
   if (notes.length) persist('inv');
-  return { notes, cogs };
+  return { notes, cogs, moves };
 }
+// Undoes a completed deal's stock changes: bought cards come back out, sold cards go back in. Returns how many bought cards were already gone.
+function reverseMoves(moves) {
+  let missing = 0;
+  for (const m of moves || []) {
+    if (m.qty > 0) {
+      let need = m.qty;
+      const rows = st.inv.filter(x => x.code === m.code && !!x.foil === !!m.foil).sort((a, b) => (a.listed ? 1 : 0) - (b.listed ? 1 : 0));
+      for (const x of rows) {
+        if (!need) break; const t = Math.min(need, x.qty), a = unitCost(x);
+        if (a != null) { const k = Math.min(t, x.costN); x.costN -= k; x.costSum -= a * k; }
+        x.qty -= t; need -= t; fixCost(x);
+      }
+      missing += need;
+    } else if (m.qty < 0) {
+      const L = st.settings.locations, loc = L.includes(m.loc) ? m.loc : L[0];
+      const row = putStock({ code: m.code, foil: !!m.foil, cond: m.cond || 'NM', lang: m.lang || st.settings.lang, loc }, -m.qty, m.name, m.set, null);
+      if (m.k) { row.costSum = (row.costSum || 0) + m.cost * m.k; row.costN = (row.costN || 0) + m.k; }
+    }
+  }
+  st.inv = st.inv.filter(x => x.qty > 0);
+  return missing;
+}
+// Void takes a completed deal out of Deals and reverses its stock changes; reopen also loads it back as the current deal to fix and complete again.
+function voidDeal(id, reopen) {
+  const h = st.history.find(x => x.id === id); if (!h) return;
+  if (reopen && (st.draft.sell.length || st.draft.buy.length)) { toast('Complete, park or clear the current deal first'); return; }
+  if (!reopen && (st.confirm.void || {}).id !== id) { st.confirm.void = { id, at: Date.now() }; renderDrawer(); setTimeout(() => { if ((st.confirm.void || {}).id === id) { st.confirm.void = null; if (st.drawer === 'history') renderDrawer(); } }, 3500); return; }
+  st.confirm.void = null;
+  snapshot({ restore: h });
+  st.history = st.history.filter(x => x !== h); persist('history');
+  let note = '';
+  if (h.moves) { const miss = reverseMoves(h.moves); persist('inv'); note = ' Stock put back' + (miss ? `, except ${miss} bought card${miss === 1 ? '' : 's'} no longer in stock` : '') + '.'; }
+  else if ([...h.sell, ...h.buy].some(l => !l.bulk)) note = " Its stock wasn't changed (it was completed before voiding existed), so check Inventory.";
+  if (reopen) {
+    const thaw = arr => arr.map(l => ({ code: l.code, name: l.name, set: l.set, qty: l.qty, foil: !!l.foil, cond: l.cond || 'NM', price: l.unit ?? null, ...(l.bulk ? { bulk: l.bulk } : {}) }));
+    st.draft = { sell: thaw(h.sell), buy: thaw(h.buy), trade: h.trade ? true : null, ...(h.totals.adj ? { adj: parseAdj(h.adj) || { amt: h.totals.adj } } : {}) };
+    st.last = null; st.target = h.sell.length || !h.buy.length ? 'sell' : 'buy';
+    if (h.pay) { st.settings.pay = h.pay; persist('settings'); }
+    saveDraft(); closeDrawer(); renderHeader();
+    toast(`Deal ${id} reopened with its original prices.${note} Complete it again when it's right; Ctrl+Z puts it back as it was.`);
+  } else {
+    renderDrawer(); toast(`Deal ${id} voided.${note} Ctrl+Z brings it back.`);
+  }
+  renderDeal(); refreshTiles();
+}
+// Park the current deal so the next customer can be served; resuming swaps it back (parking whatever is open).
+function parkDeal() {
+  const t = totals(); if (!t.sell.qty && !t.buy.qty) { toast('Nothing to park'); return; }
+  snapshot();
+  st.parked.push({ at: new Date().toISOString(), draft: st.draft, net: t.net });
+  st.draft = { sell: [], buy: [] }; st.last = null;
+  saveDraft(); saveParked(); goHome(); renderDeal(); refreshTiles();
+  toast(`Deal parked (${st.parked.length} waiting). Resume it from the top of the deal.`);
+}
+function resumeDeal(i) {
+  const p = st.parked[i]; if (!p) return;
+  snapshot();
+  st.parked.splice(i, 1);
+  const t = totals();
+  if (t.sell.qty || t.buy.qty) st.parked.push({ at: new Date().toISOString(), draft: st.draft, net: t.net });
+  st.draft = p.draft; st.last = null;
+  st.target = p.draft.sell.length || !p.draft.buy.length ? 'sell' : 'buy';
+  saveDraft(); saveParked(); renderHeader(); renderDeal(); refreshTiles();
+  toast(t.sell.qty || t.buy.qty ? 'Swapped: the open deal is parked now' : 'Deal resumed');
+}
+const parkLabel = p => {
+  const lines = [...p.draft.sell, ...p.draft.buy], first = lines[0] ? lines[0].name : 'Deal';
+  const n = lines.reduce((a, l) => a + l.qty, 0);
+  return `${new Date(p.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} · ${first}${lines.length > 1 ? ' +' + (lines.length - 1) : ''} · ${n} card${n === 1 ? '' : 's'}`;
+};
 
 /* ---------- navigation ---------- */
 function setTarget(t) { st.target = t; saveDraft(); renderHeader(); renderCrumbs(); renderDeal(); if (st.step === 'grid' || st.step === 'search') renderStage(); }
@@ -1190,7 +1306,7 @@ function renderStage() {
 function searchRows() {
   const H = heldMap();
   return st.results.map((c, i) => {
-    const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target), hc = heldTotal(H, c.code);
+    const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target, undefined, st.target === 'buy' ? dealBuyPct() : null), hc = heldTotal(H, c.code);
     return `<li><button class="srow ${i === st.hi ? 'hi' : ''}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}">
       <span class="dot"></span>
       <span class="nm">${esc(c.name)}<small>${esc(c.domains.join(' / '))} · ${esc(c.cat)}${c.variant ? ' · ' + esc(c.variant) : ''}${hc ? ` · <span class="instock">${hc} in stock</span>` : ''}</small></span>
@@ -1217,7 +1333,7 @@ function haveQty(code) {
 }
 let H_NOW = new Map();
 function tileHTML(c, n) {
-  const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target);
+  const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target, undefined, st.target === 'buy' ? dealBuyPct() : null);
   const have = haveQty(c.code), hc = st.target === 'stock' ? 0 : heldTotal(H_NOW, c.code);
   return `<button class="tile ${c.img ? '' : 'noimg'}" data-i="${n}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}" aria-label="${n}: ${esc(c.name)}">
     <span class="idx">${n}</span>${have ? `<span class="have">×${have}</span>` : ''}
@@ -1252,31 +1368,73 @@ function renderDeal() {
         <span class="qty"><button ${k} data-act="dec" aria-label="One fewer">−</button><span class="num">${l.qty}</span><button ${k} data-act="inc" aria-label="One more">+</button></span>
         <span style="min-width:0"><span class="nm" title="${esc(l.name)}">${esc(l.name)}</span>
           <small>${l.bulk ? '<span>bulk</span>' : `<span class="code">${esc(l.code)}</span><button class="foil ${l.foil ? '' : 'off'}" ${k} data-act="foil" title="Toggle foil">${l.foil ? 'FOIL' : '+ foil'}</button><button class="cond ${['NM', 'MT'].includes(l.cond || 'NM') ? '' : 'played'}" ${k} data-act="cond" title="Condition (press , to change)">${esc(l.cond || 'NM')}</button>`}
-          <button class="pbtn ${u.v == null ? 'none' : u.src === 'manual' ? 'manual' : ''}" ${k} data-act="price" title="Change price">${u.v == null ? 'set price' : money(u.v) + ' ea' + (u.src === 'manual' ? ' ✎' : u.src === 'CM' || /%/.test(u.src) ? ' · ' + u.src : '')}</button>${!l.bulk && heldTotal(H, l.code) ? `<span class="instock">have ${heldTotal(H, l.code)}</span>` : ''}</small></span>
+          <button class="pbtn ${u.v == null ? 'none' : u.src === 'manual' ? 'manual' : ''}" ${k} data-act="price" title="Change price">${u.v == null ? 'set price' : money(u.v) + ' ea' + (u.src === 'manual' ? ' ✎' : u.src === 'CM' || /%/.test(u.src) ? ' · ' + u.src : '')}</button>${list === 'sell' && !l.bulk && st.inv.length && heldOf(H, l.code, l.foil) < l.qty ? `<span class="short" title="Stock says you have ${heldOf(H, l.code, l.foil)}${l.foil ? ' foil' : ''}. Check the card, foil and variant.">only ${heldOf(H, l.code, l.foil)} in stock</span>` : !l.bulk && heldTotal(H, l.code) ? `<span class="instock">have ${heldTotal(H, l.code)}</span>` : ''}</small></span>
         <span class="lp"><span class="tot money num">${u.v == null ? '—' : money(u.v * l.qty)}</span><button class="x" ${k} data-act="rm" aria-label="Remove ${esc(l.name)}">×</button></span>
       </li>`;
     }).join('');
     return `<div class="sect ${st.target === list ? 'active' : ''}" style="--c:${c}">
       <div class="sect-h"><span class="lbl">${label} <small>${sub} · ${t[list].qty} card${t[list].qty === 1 ? '' : 's'}</small></span><span class="money num">${money(t[list].sum)}</span></div>
       ${rows ? `<ul class="lines">${rows}</ul>` : `<p class="nolines">Nothing yet. Press <kbd>${list === 'sell' ? 'S' : 'B'}</kbd> on the home screen.</p>`}
+      ${list === 'buy' && lines.length ? tradeSwitchHTML() : ''}
       ${t[list].missing ? `<p class="warnline">${t[list].missing} card${t[list].missing === 1 ? ' has' : 's have'} no price, so the total is short.</p>` : ''}
       ${st.target === list ? bulkBarHTML(list) : ''}
     </div>`;
   };
-  $('dealBody').innerHTML = sect('sell') + sect('buy');
+  $('dealBody').innerHTML = parkedHTML() + sect('sell') + sect('buy');
   const pos = t.net >= 0;
   const empty = !t.sell.qty && !t.buy.qty;
   const confirming = Date.now() - st.confirm.complete < 3500;
   const clearing = Date.now() - st.confirm.clear < 3500;
   $('dealFoot').innerHTML = `
-    <div class="net ${empty ? '' : pos ? 'pos' : 'neg'}"><span class="who">${empty ? 'Nothing in the deal' : pos ? 'Customer pays you' : 'You pay customer'}<small>${money(t.sell.sum)} sold − ${money(t.buy.sum)} bought</small></span><span class="money num">${money(Math.abs(t.net))}</span></div>
+    <div class="net ${empty ? '' : pos ? 'pos' : 'neg'}"><span class="who">${empty ? 'Nothing in the deal' : pos ? 'Customer pays you' : 'You pay customer'}<small>${money(t.sell.sum)} sold − ${money(t.buy.sum)} bought${t.adj > 0 ? ` − ${money(t.adj)} discount` : t.adj < 0 ? ` + ${money(-t.adj)} added` : ''}</small></span><span class="money num">${money(Math.abs(t.net))}</span></div>
+    ${empty ? '' : `<div class="adjrow"><label for="adjIn">Discount <kbd>%</kbd></label><input id="adjIn" value="${esc(adjText(st.draft.adj))}" placeholder="£5, 10% or =20" title="£ off (5), percent off the cards sold (10%), or call the total (=20)" autocomplete="off">${t.adj ? `<span>${t.adj > 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span><button class="mini" data-act="adj-clear">Remove</button>` : ''}</div>`}
+    ${!empty && t.net > 0 && (st.settings.pay || 'Cash') === 'Cash' ? cashRowHTML(t.net) : ''}
     <div class="payrow"><span>Paid by</span><div class="seg sm" role="group" aria-label="Payment method">${PAYS.map(p => `<button data-act="pay" data-pay="${p}" aria-pressed="${(st.settings.pay || 'Cash') === p}">${p}</button>`).join('')}</div>${st.settings.event ? `<span>· ${esc(st.settings.event)}</span>` : ''}</div>
     <div class="actions">
       <button class="primary ${confirming ? 'confirm' : ''}" data-act="complete" ${empty ? 'disabled' : ''}>${confirming ? 'Press again to confirm' : 'Complete deal'} <kbd>Ctrl</kbd><kbd>Enter</kbd></button>
+      <button class="secondary" data-act="park" ${empty ? 'disabled' : ''} title="Put this deal aside to serve someone else">Park</button>
       <button class="secondary ${clearing ? 'confirm' : ''}" data-act="clear" ${empty ? 'disabled' : ''}>${clearing ? 'Clear all?' : 'Clear'}</button>
     </div>`;
   $('sheetToggle').textContent = $('deal').classList.contains('open') ? 'Hide' : 'Show';
   const bq = $('bulkQty'); if (bq) bq.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBulk(st.target); } });
+  const ai = $('adjIn');
+  if (ai) {
+    ai.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ai.blur(); } else if (e.key === 'Escape') { e.preventDefault(); ai.value = adjText(st.draft.adj); ai.blur(); } });
+    ai.addEventListener('change', () => setAdj(ai.value));
+  }
+  const ci = $('cashIn');
+  if (ci) {
+    ci.addEventListener('input', () => { const o = $('changeOut'); if (o) o.innerHTML = changeText(ci.value, totals().net); });
+    ci.addEventListener('change', () => { const v = parseFloat(ci.value.replace(/[£,\s]/g, '')); st.draft.cash = isNaN(v) ? null : v; saveDraft(); pushCustomer(); });
+    ci.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); ci.blur(); } });
+  }
+}
+function setAdj(raw) {
+  const a = parseAdj(raw);
+  if (a === undefined) { toast('Type £ off (5), percent off (10%), or the total to charge (=20)'); renderDeal(); return; }
+  snapshot(); if (a) st.draft.adj = a; else delete st.draft.adj;
+  saveDraft(); renderDeal();
+  const t = totals(); if (a) toast(`Discount ${money(t.adj)} · ${t.net >= 0 ? 'customer pays ' + money(t.net) : 'you pay ' + money(-t.net)}`);
+}
+function changeText(raw, net) {
+  const v = parseFloat(String(raw).replace(/[£,\s]/g, ''));
+  if (isNaN(v) || !raw) return '';
+  const d = Math.round((v - net) * 100) / 100;
+  return d >= 0 ? `Change <b class="num">${money(d)}</b>` : `<span class="short">${money(-d)} short</span>`;
+}
+function cashRowHTML(net) {
+  const notes = [5, 10, 20, 50, 100].filter(n => n >= net).slice(0, 3);
+  const cash = st.draft.cash;
+  return `<div class="cashrow"><label for="cashIn">Cash given £</label><input id="cashIn" inputmode="decimal" autocomplete="off" value="${cash == null ? '' : cash}" placeholder="0.00">
+    ${notes.map(n => `<button class="mini" data-act="cash" data-v="${n}">£${n}</button>`).join('')}<span id="changeOut">${cash == null ? '' : changeText(cash, net)}</span></div>`;
+}
+function tradeSwitchHTML() {
+  const S = st.settings, tr = isTrade();
+  return `<div class="tradeseg"><span>Paying in</span><div class="seg sm" role="group" aria-label="Pay for these cards in"><button data-act="trade" data-v="0" aria-pressed="${!tr}">Cash ${esc(S.buyPct)}%</button><button data-act="trade" data-v="1" aria-pressed="${tr}">Trade ${esc(S.tradePct)}%</button></div></div>`;
+}
+function parkedHTML() {
+  if (!st.parked.length) return '';
+  return `<div class="parked"><span>Parked</span>${st.parked.map((p, i) => `<button class="mini" data-act="unpark" data-i="${i}" title="Resume this deal">${esc(parkLabel(p))} · ${money(Math.abs(p.net))}</button>`).join('')}</div>`;
 }
 function bulkBarHTML(list) {
   const B = st.settings.bulk || {}, rs = Object.keys(B); if (!rs.length) return '';
@@ -1342,6 +1500,7 @@ document.addEventListener('keydown', e => {
   if (k === '-' || k === '_') { e.preventDefault(); bumpLast(-1); return; }
   if (k === '*') { e.preventDefault(); foilLast(); return; }
   if (k === ',') { e.preventDefault(); condLast(); return; }
+  if (k === '%') { e.preventDefault(); const ai = $('adjIn'); if (ai) { openSheet(true); const a2 = $('adjIn'); a2.focus(); a2.select(); } else toast('Add a card first'); return; }
   if (k === '.') { e.preventDefault(); if (st.last && st.last.list === 'stock') return; const l = lastLine(); if (l) { openSheet(true); editPrice(st.last.list, l.code, l.foil); } return; }
   if (/^[0-9]$/.test(k)) { e.preventDefault(); if (st.step !== 'home') digit(k); return; }
   if (k === 'Enter') { if (st.numBuf) { e.preventDefault(); commitNum(); } return; }
@@ -1404,6 +1563,13 @@ document.addEventListener('click', e => {
     case 'cond': return cycleCond(list, code, foil);
     case 'bulk': return addBulk(list);
     case 'pay': st.settings.pay = b.dataset.pay; persist('settings'); renderDeal(); return;
+    case 'park': return parkDeal();
+    case 'unpark': return resumeDeal(+b.dataset.i);
+    case 'adj-clear': return setAdj('');
+    case 'cash': st.draft.cash = +b.dataset.v; saveDraft(); renderDeal(); return;
+    case 'trade': snapshot(); st.draft.trade = b.dataset.v === '1'; saveDraft(); renderDeal(); refreshTiles(); return;
+    case 'deal-void': return voidDeal(b.dataset.id, false);
+    case 'deal-reopen': return voidDeal(b.dataset.id, true);
     case 'b-add': {
       const c = st.byCode.get(code); if (!c) return;
       const to = b.dataset.to;
@@ -1472,8 +1638,9 @@ function renderDrawer() {
         const pr = dealProfit(h);
         return `<li><span class="top"><span>${esc(h.id)}</span><span class="money num">${h.totals.net >= 0 ? '+' : '−'}${money(Math.abs(h.totals.net))}</span></span>
         <small>${new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}${h.event ? ' · ' + esc(h.event) : ''}${h.pay ? ' · ' + esc(h.pay) : ''}</small>
-        <small>sold ${n(h.sell)} for ${money(h.totals.sell)} · bought ${n(h.buy)} for ${money(h.totals.buy)}${pr.known ? ` · profit ${signed(pr.profit)} on ${pr.known} card${pr.known === 1 ? '' : 's'}` : ''}</small>
-        <small>${esc([...h.sell.map(l => '↑ ' + l.qty + '× ' + l.name), ...h.buy.map(l => '↓ ' + l.qty + '× ' + l.name)].slice(0, 6).join(', '))}${h.sell.length + h.buy.length > 6 ? '…' : ''}</small></li>`;
+        <small>sold ${n(h.sell)} for ${money(h.totals.sell)} · bought ${n(h.buy)} for ${money(h.totals.buy)}${h.trade ? ' in trade' : ''}${h.totals.adj ? ` · discount ${money(h.totals.adj)}` : ''}${pr.known ? ` · profit ${signed(pr.profit)} on ${pr.known} card${pr.known === 1 ? '' : 's'}` : ''}</small>
+        <small>${esc([...h.sell.map(l => '↑ ' + l.qty + '× ' + l.name), ...h.buy.map(l => '↓ ' + l.qty + '× ' + l.name)].slice(0, 6).join(', '))}${h.sell.length + h.buy.length > 6 ? '…' : ''}</small>
+        <span class="hact"><button class="mini" data-act="deal-reopen" data-id="${esc(h.id)}" title="Take it out of Deals, put its stock back, and load it as the current deal to fix">Reopen to edit</button><button class="mini ${(st.confirm.void || {}).id === h.id ? 'confirm' : ''}" data-act="deal-void" data-id="${esc(h.id)}">${(st.confirm.void || {}).id === h.id ? 'Press again to void' : 'Void'}</button></span></li>`;
       }).join('')}</ul>` : `<p class="empty">Completed deals appear here. Press <kbd>Ctrl</kbd><kbd>Enter</kbd> twice to complete one.</p>`}
       </section>`;
     $('eventName').addEventListener('change', e => {
@@ -1514,6 +1681,7 @@ function renderDrawer() {
     <p>Import a CSV price list, for example exported from your Access database. Columns are matched by name: <code>code</code> (or <code>set</code> + <code>number</code>), <code>sell</code>, <code>buy</code>, <code>cm</code> (Cardmarket trend), and optionally <code>sell_foil</code>, <code>buy_foil</code>, <code>cm_foil</code>. A fixed sell or buy price always wins over the Cardmarket figure.</p>
     <div class="row"><button class="primary" data-act="import">Import price list…</button><button class="secondary" data-act="template">Download template CSV</button></div>
     <div class="field"><label for="buyPct">Buy offer<small>Percent of sell price, when a card has no fixed buy price</small></label><input type="number" id="buyPct" min="0" max="100" step="1" value="${S.buyPct}"></div>
+    <div class="field"><label for="tradePct">Trade credit offer<small>Percent of sell price when the customer is also buying from you. Switch any deal to cash in the Buying section</small></label><input type="number" id="tradePct" min="0" max="200" step="1" value="${S.tradePct}"></div>
     <div class="field"><label for="round">Round prices to</label><select id="round">${[0.01, 0.05, 0.1, 0.25, 0.5, 1].map(v => `<option value="${v}" ${+S.round === v ? 'selected' : ''}>£${v.toFixed(2)}</option>`).join('')}</select></div>
     <div class="field"><label for="buyFloor">Round buy offers down<small>Never round an offer up</small></label><input type="checkbox" id="buyFloor" ${S.buyFloor ? 'checked' : ''}></div>
     <div class="field"><label for="minBuy">Lowest buy offer<small>£ per card, 0 for none</small></label><input type="number" id="minBuy" min="0" step="0.01" value="${S.minBuy}"></div>
@@ -2103,6 +2271,12 @@ function heldMap() {
   return m;
 }
 const heldTotal = (H, code) => { const h = H.get(code); return h ? h.n + h.f : 0; };
+const heldOf = (H, code, foil) => { const h = H.get(code); return h ? (foil ? h.f : h.n) : 0; };
+// Copies in stock of this card and finish, or null when stock isn't being tracked.
+function heldFor(code, foil) {
+  if (!st.inv.length) return null;
+  let n = 0; for (const x of st.inv) if (x.code === code && !!x.foil === !!foil) n += x.qty; return n;
+}
 // Cardmarket figure converted to pounds, before your own rounding or fixed prices.
 function mkt(code, foil) {
   const p = st.prices[code]; if (!p) return null;
@@ -2573,7 +2747,9 @@ function wantListAction(act, b) {
 /* ---------- deal summaries ---------- */
 function dealProfit(h) {
   let rev = 0, cost = 0, known = 0;
-  for (const l of h.sell || []) if (l.costN && l.unit != null) { rev += l.unit * l.costN; cost += l.cost || 0; known += l.costN; }
+  // a discount comes off what the cards sold for, spread evenly across them
+  const f = h.totals.adj && h.totals.sell ? Math.max(0, (h.totals.sell - h.totals.adj) / h.totals.sell) : 1;
+  for (const l of h.sell || []) if (l.costN && l.unit != null) { rev += l.unit * f * l.costN; cost += l.cost || 0; known += l.costN; }
   return { profit: Math.round((rev - cost) * 100) / 100, known };
 }
 function summarize(by) {
@@ -2587,7 +2763,7 @@ function summarize(by) {
       label: by === 'month' ? new Date(h.at.slice(0, 7) + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
         : h.event || new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
     });
-    g.deals++; g.sold += h.totals.sell; g.bought += h.totals.buy; g.net += h.totals.net;
+    g.deals++; g.sold += h.totals.sell - (h.totals.adj || 0); g.bought += h.totals.buy; g.net += h.totals.net;
     const p = h.pay || 'Not recorded'; g.pay[p] = (g.pay[p] || 0) + h.totals.net;
     const pr = dealProfit(h); g.profit += pr.profit; g.known += pr.known;
     g.cardsOut += (h.sell || []).reduce((a, l) => a + l.qty, 0); g.cardsIn += (h.buy || []).reduce((a, l) => a + l.qty, 0);
@@ -2643,8 +2819,10 @@ function customerHTML() {
   }).join('');
   const sect = (list, title, c) => st.draft[list].length ? `<div style="--c:${c}"><h2><span>${title}</span><span>${money(t[list].sum)}</span></h2><ul>${rows(list)}</ul></div>` : '';
   const pos = t.net >= 0;
-  return `<h1>${name}</h1><div class="lines">${sect('sell', 'Your cards', 'var(--sell)')}${sect('buy', "Cards you're selling to us", 'var(--buy)')}</div>
-    <div class="total ${pos ? 'pos' : 'neg'}"><span class="who">${pos ? 'To pay' : 'We pay you'}</span><span class="amt">${money(Math.abs(t.net))}</span></div>`;
+  const change = pos && st.draft.cash != null && st.draft.cash >= t.net && (st.settings.pay || 'Cash') === 'Cash' ? `<span class="who">Cash ${money(st.draft.cash)} · change ${money(st.draft.cash - t.net)}</span>` : '';
+  return `<h1>${name}</h1><div class="lines">${sect('sell', 'Your cards', 'var(--sell)')}${sect('buy', isTrade() && st.draft.buy.length ? "Cards you're trading in" : "Cards you're selling to us", 'var(--buy)')}
+    ${t.adj ? `<div style="--c:var(--sell)"><h2><span>${t.adj > 0 ? 'Discount' : 'Adjustment'}</span><span>${t.adj > 0 ? '−' : '+'}${money(Math.abs(t.adj))}</span></h2></div>` : ''}</div>
+    <div class="total ${pos ? 'pos' : 'neg'}"><span class="who">${pos ? 'To pay' : 'We pay you'}</span><span class="amt">${money(Math.abs(t.net))}</span>${change}</div>`;
 }
 function openCustomer() {
   if (custWin && !custWin.closed) { custWin.focus(); pushCustomer(); return; }
@@ -2669,6 +2847,7 @@ function historyCSV() {
     for (const [dir, arr] of [['SELL', h.sell], ['BUY', h.buy]]) for (const l of arr)
       out.push([h.id, h.at, h.event || '', h.pay || '', dir, l.code, l.set, l.name, l.foil ? 'Y' : 'N', l.bulk ? 'bulk' : (l.cond || 'NM'), l.qty, l.unit == null ? '' : l.unit.toFixed(2), l.unit == null ? '' : (l.unit * l.qty).toFixed(2), l.src,
         l.costN ? (l.cost / l.costN).toFixed(2) : '', l.costN || '']);
+    if (h.totals.adj) out.push([h.id, h.at, h.event || '', h.pay || '', 'DISCOUNT', '', '', 'Discount ' + (h.adj || ''), '', '', 1, (-h.totals.adj).toFixed(2), (-h.totals.adj).toFixed(2), 'discount', '', '']);
   }
   return out.map(r => r.map(csvCell).join(',')).join('\r\n');
 }
@@ -3161,6 +3340,7 @@ if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.
 /* ---------- boot ---------- */
 async function boot() {
   try { const d = JSON.parse(localStorage.getItem(LS_DRAFT) || 'null'); if (d) { st.draft = d.draft || st.draft; st.target = d.target || 'sell'; } } catch (e) {}
+  try { const pk = JSON.parse(localStorage.getItem(LS_PARK) || 'null'); if (Array.isArray(pk)) st.parked = pk; } catch (e) {}
   render(); renderDeal();
   await DB.open();
   const [cards, sets, prices, settings, history, meta, cm, inv, wants] = await Promise.all(['cards', 'sets', 'prices', 'settings', 'history', 'meta', 'cm', 'inv', 'wants'].map(k => DB.get('kv', k)));
