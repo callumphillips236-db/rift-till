@@ -302,6 +302,17 @@ small.up,b.up,.up{color:var(--sell)} small.down,b.down,.down{color:var(--buy)}
 .wsug button{text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:6px 8px;font-size:13px}
 .wsug .code,.wpick .code,.mlist .code{font-family:var(--f-mono);color:var(--muted);font-size:12px}
 .wpick{font-size:14px;padding:8px 10px;border-radius:6px;background:var(--stock-soft)}
+.drawer.wide{width:min(1040px,100%)}
+#wlWho{font:inherit;font-size:14px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+#wlText{width:100%;box-sizing:border-box;font-family:var(--f-mono);font-size:13px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg);resize:vertical}
+.wlout{display:grid;gap:10px}
+.have.wl-b{color:#fff}
+.have.wl-b.full{background:var(--sell)} .have.wl-b.part{background:var(--warn)} .have.wl-b.none{background:#6B7280}
+.tile.wl-part{border-color:var(--warn)} .tile.wl-full{border-color:var(--sell)}
+.wl-st.full{color:var(--sell);font-weight:600} .wl-st.part{color:var(--warn);font-weight:600}
+.wl-warn{color:var(--warn)}
+.wl-sug{display:flex;flex-wrap:wrap;gap:4px}
+.tile.wl-unknown{opacity:1}
 .mlist{list-style:none;margin:0;padding:0;display:grid;gap:5px;font-size:13px}
 .mlist li{display:flex;justify-content:space-between;gap:8px}
 
@@ -1410,6 +1421,7 @@ document.addEventListener('click', e => {
     case 'want-clear': st.wantForm.code = ''; renderDrawer(); setTimeout(() => $('wQ')?.focus(), 30); return;
     case 'want-add': return addWant();
     case 'want-done': case 'want-undone': case 'want-rm': case 'want-sell': return wantAction(act, b.dataset.id);
+    case 'wl-open': case 'wl-back': case 'wl-clear': case 'wl-filter': case 'wl-pick': case 'wl-unpick': case 'wl-copy': case 'wl-save': case 'wl-sell': return wantListAction(act, b);
     case 'want-showdone': st.wantShowDone = !st.wantShowDone; return renderDrawer();
     case 'export-wants': return saveFile(`rift-till-wants-${new Date().toISOString().slice(0, 10)}.csv`, wantsCSV());
     case 'export-summary': return saveFile(`rift-till-summary-${new Date().toISOString().slice(0, 10)}.csv`, summaryCSV());
@@ -1428,7 +1440,9 @@ let syncLog = '';
 function renderDrawer() {
   const d = $('drawerBody');
   if (st.drawer === 'inventory') return renderInventoryDrawer(d);
+  d.classList.toggle('wide', st.drawer === 'wantlist');
   if (st.drawer === 'wants') return renderWantsDrawer(d);
+  if (st.drawer === 'wantlist') return renderWantListDrawer(d);
   if (st.drawer === 'history') {
     const S = st.settings, ev = summarize('event'), mo = summarize('month');
     const events = [...new Set(st.history.map(h => h.event).filter(Boolean))].slice(0, 15);
@@ -2277,6 +2291,10 @@ function renderWantsDrawer(d) {
   };
   const sorted = arr => [...arr].sort((a, b) => (wantHeld(b) > 0) - (wantHeld(a) > 0) || b.added.localeCompare(a.added));
   d.innerHTML = `<div class="dhead"><h2>Wants</h2><button class="ghost" data-act="close">Close <kbd>Esc</kbd></button></div>
+  <section class="box"><h3>Check a wants list</h3>
+    <p>Paste someone's list, like <b>3x Noxus Hopeful</b> per line, to see every card with how many you have in stock.</p>
+    <div class="row"><button class="primary" data-act="wl-open">Paste a list</button></div>
+  </section>
   <section class="box"><h3>Add a want</h3>
     <div class="wform">
       <div class="r2"><input type="text" id="wWho" placeholder="Customer name" value="${esc(F.who)}" aria-label="Customer name"><input type="text" id="wContact" placeholder="Phone, email or @handle (optional)" value="${esc(F.contact)}" aria-label="Contact"></div>
@@ -2330,6 +2348,218 @@ function wantsCSV() {
   const out = [['customer', 'contact', 'code', 'name', 'foil', 'qty', 'note', 'added', 'done', 'in_stock', 'market_gbp']];
   for (const w of st.wants) { const m = mkt(w.code, w.foil); out.push([w.who, w.contact, w.code, w.name, w.foil ? 'Y' : 'N', w.qty, w.note, w.added, w.done || '', wantHeld(w), m == null ? '' : m.toFixed(2)]); }
   return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- pasted wants list: check a list against stock ----------
+   Lines like "3x Card Name", "Card Name x2" or "1 Card Name (V.1 - Epic)". The note in brackets picks a version:
+   a rarity ("Epic", "Showcase"), Cardmarket's "V.n" numbering, "Alt art", "Signature", "Overnumbered" or "Foil".
+   With no note, any normal printing counts and special versions are shown separately. */
+const LS_WL = 'riftTill.wantlist.v1';
+st.wl = { text: '', filter: 'all', who: '', picks: {} };
+try { Object.assign(st.wl, JSON.parse(localStorage.getItem(LS_WL) || '{}')); } catch (e) {}
+const saveWl = () => { try { localStorage.setItem(LS_WL, JSON.stringify({ text: st.wl.text, who: st.wl.who, picks: st.wl.picks })); } catch (e) {} };
+const wlKey = s => cmName(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
+let wlIdx = null, wlIdxOf = null;
+function wlIndex() {
+  if (wlIdxOf === st.cards && wlIdx) return wlIdx;
+  wlIdx = new Map();
+  for (const c of st.cards) { const k = wlKey(c.name); if (!k) continue; if (!wlIdx.has(k)) wlIdx.set(k, []); wlIdx.get(k).push(c); }
+  wlIdxOf = st.cards; return wlIdx;
+}
+function lev(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let lo = i;
+    for (let j = 1; j <= b.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (cur[j] < lo) lo = cur[j]; }
+    if (lo > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function parseWantList(text) {
+  const out = [];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    let s = raw.replace(/ /g, ' ').trim(), qty = 1, m;
+    if (!s || /^(\/\/|#)/.test(s) || /:\s*$/.test(s)) continue; // blank, comments, section headers like "Main deck:"
+    if ((m = s.match(/^(\d{1,3})\s*[x×]?\s+(.+)$/i)) || (m = s.match(/^(\d{1,3})\s*[x×]\s*(.+)$/i))) { qty = +m[1]; s = m[2]; }
+    else if ((m = s.match(/^(.+?)\s+[x×]\s*(\d{1,3})$/i))) { qty = +m[2]; s = m[1]; }
+    const notes = [];
+    s = s.replace(/[([]([^)\]]*)[)\]]/g, (_, n) => { notes.push(n.trim()); return ' '; }).replace(/\s+/g, ' ').trim();
+    const note = notes.join(' · ');
+    const rar = RARITY_ORDER.find(r => new RegExp(`\\b${r}\\b`, 'i').test(note)) || '';
+    const art = /\bsignature\b/i.test(note) ? 'signature' : /\bover\s*numbered\b/i.test(note) ? 'overnumbered' : /\balt(ernate)?\.?\s*art\b/i.test(note) ? 'alternate art' : '';
+    const vm = note.match(/\bv\.?\s*(\d+)\b/i);
+    out.push({ raw: raw.trim(), qty: Math.max(1, qty), name: s, note, rar, art, vnum: vm ? +vm[1] : 0, foil: /(^|[^-\w])foil\b/i.test(note) && !/non[-\s]?foil/i.test(note) });
+  }
+  return out;
+}
+function wlCandidates(L) {
+  const code = normCode(L.name);
+  if (code && st.byCode.get(code)) return { cands: [st.byCode.get(code)], exact: true };
+  const idx = wlIndex(), key = wlKey(L.name);
+  if (!key) return { cands: [] };
+  if (idx.has(key)) return { cands: idx.get(key), exact: true };
+  // Small typos ("Leblank, Everywhere at Once"), then a unique name that starts with what was typed ("Windswept Hill").
+  const max = key.length <= 6 ? 1 : key.length <= 14 ? 2 : 3;
+  let best = null, bd = max + 1, tie = false;
+  for (const k of idx.keys()) { const d = lev(key, k, max); if (d < bd) { bd = d; best = k; tie = false; } else if (d === bd && d <= max && k !== best) tie = true; }
+  if (best && bd <= max && !tie) return { cands: idx.get(best), fuzzy: true };
+  if (key.length >= 4) {
+    const pre = [...idx.keys()].filter(k => k.startsWith(key));
+    if (pre.length === 1) return { cands: idx.get(pre[0]), fuzzy: true };
+  }
+  return { cands: [] };
+}
+function wlSuggest(L) {
+  const toks = L.name.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(t => t.length > 2);
+  const seen = new Set(), out = [];
+  for (const q of [L.name, ...toks]) for (const c of searchCards(q)) { const k = wlKey(c.name); if (!seen.has(k)) { seen.add(k); out.push(c); } if (out.length >= 4) return out; }
+  return out;
+}
+function checkWantList(text) {
+  const setRank = new Map(orderedSets().map((s, i) => [s.id, i]));
+  const promo = new Set(st.sets.filter(s => s.promo).map(s => s.id));
+  const order = (a, b) => (promo.has(a.set) - promo.has(b.set)) || (setRank.get(a.set) ?? 99) - (setRank.get(b.set) ?? 99) || variantRank(a) - variantRank(b);
+  const inv = new Map(); for (const x of st.inv) { if (!inv.has(x.code)) inv.set(x.code, []); inv.get(x.code).push(x); }
+  return parseWantList(text).map(L => {
+    const pickCode = st.wl.picks[L.raw], pick = pickCode && st.byCode.get(pickCode);
+    const found = pick ? { cands: [pick], exact: true, picked: true } : wlCandidates(L);
+    const cands = [...found.cands].sort(order);
+    if (!cands.length) return { ...L, status: 'unknown', sugg: wlSuggest(L) };
+    let accept = cands, why = '';
+    if (!found.picked) {
+      if (L.rar) { const r = accept.filter(c => c.rarity.toLowerCase() === L.rar.toLowerCase()); if (r.length) accept = r; else why = `no ${L.rar} version in the card list`; }
+      if (L.art) { const r = accept.filter(c => c.variant.toLowerCase().includes(L.art)); if (r.length) accept = r; else why = `no ${L.art} version in the card list`; }
+      if (L.vnum && !L.art) {
+        // Cardmarket numbers versions within an expansion: V.1 is the normal card, V.2 the next variant, and so on.
+        const inSet = cands.filter(c => c.set === accept[0].set).sort((a, b) => variantRank(a) - variantRank(b));
+        const v = inSet[L.vnum - 1];
+        accept = v && (accept.includes(v) || !L.rar) ? [v] : [accept[0]];
+      }
+      if (!L.rar && !L.art && !L.vnum) { const plain = accept.filter(c => !c.variant && c.rarity !== 'Showcase'); if (plain.length) accept = plain; }
+    }
+    const acc = new Set(accept.map(c => c.code));
+    const rows = [];
+    let held = 0, other = 0;
+    for (const c of cands) for (const x of inv.get(c.code) || []) {
+      if (L.foil && !x.foil) continue;
+      if (acc.has(c.code)) { held += x.qty; rows.push({ c, x }); } else other += x.qty;
+    }
+    const heldCodes = accept.filter(c => rows.some(r => r.c === c));
+    const show = heldCodes[0] || accept[0];
+    const locs = [...new Set(rows.map(r => r.x.loc).filter(Boolean))];
+    return { ...L, card: show, accept, rows, held, other, locs, fuzzy: !!found.fuzzy, picked: !!found.picked, why,
+      status: held >= L.qty ? 'full' : held > 0 ? 'part' : 'none' };
+  });
+}
+function wlTile(r, i) {
+  if (r.status === 'unknown') {
+    return `<div class="tile noimg missing wl-unknown" style="--dc:var(--colourless)">
+      <span class="have wl-b none">?</span>
+      <span class="art"><span class="cost">?</span><span class="ty">Not recognised</span></span>
+      <span class="face"><span class="nm">${r.qty}× ${esc(r.name)}</span>${r.note ? `<span class="vtag">${esc(r.note)}</span>` : ''}
+        ${r.sugg.length ? `<span class="held">Did you mean</span><span class="wl-sug">${r.sugg.map(c => `<button class="mini" data-act="wl-pick" data-line="${i}" data-code="${esc(c.code)}">${esc(c.name)}</button>`).join('')}</span>` : '<span class="held">No card by that name</span>'}
+      </span></div>`;
+  }
+  const c = r.card, short = Math.max(0, r.qty - r.held), m = mkt(c.code, r.foil);
+  const label = r.status === 'full' ? `Have ${r.qty === 1 ? 'it' : 'all ' + r.qty}${r.held > r.qty ? ` <small>(${r.held} in stock)</small>` : ''}` : r.status === 'part' ? `Have ${r.held}, short ${short}` : 'None in stock';
+  const vers = r.accept.length > 1 ? `any of ${r.accept.length} printings` : `${esc(c.code)}${c.rarity ? ' · ' + esc(c.rarity) : ''}`;
+  const heldBy = r.rows.length && r.accept.length > 1 ? [...new Set(r.rows.map(x => x.c.code))].join(', ') : '';
+  return `<div class="tile ${c.img ? '' : 'noimg'} wl-${r.status} ${r.status === 'none' ? 'missing' : ''}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}" title="${esc(r.raw)}">
+    <span class="have wl-b ${r.status}">${r.held}/${r.qty}</span>
+    <span class="art">${c.img ? `<img alt="" loading="lazy" decoding="async" data-code="${esc(c.code)}">` : ''}<span class="cost">${c.cost ?? ''}</span><span class="ty">${esc(c.cat)}</span></span>
+    <span class="face"><span class="nm">${esc(c.name)}</span>${c.variant ? `<span class="vtag">${esc(c.variant)}</span>` : ''}${r.foil ? '<span class="vtag">Foil only</span>' : ''}
+      <span class="meta"><span>${vers}</span><span class="money num">${money(m)}</span></span>
+      <span class="held wl-st ${r.status}">${label}</span>
+      ${r.locs.length ? `<span class="held">${esc(r.locs.join(', '))}${heldBy ? ' · ' + esc(heldBy) : ''}</span>` : ''}
+      ${r.other ? `<span class="held">+${r.other} in other versions</span>` : ''}
+      ${r.fuzzy ? `<span class="held wl-warn">Read “${esc(r.name)}” as this</span>` : ''}
+      ${r.why ? `<span class="held wl-warn">${esc(r.why)}, showing the closest</span>` : ''}
+      ${r.picked ? `<span class="held">You picked this <button class="linkbtn" data-act="wl-unpick" data-line="${i}">undo</button></span>` : ''}
+    </span></div>`;
+}
+let wlRes = [];
+function renderWantListOut() {
+  const out = $('wlOut'); if (!out) return;
+  wlRes = checkWantList(st.wl.text);
+  if (!wlRes.length) { out.innerHTML = '<p class="empty">Paste a list above and each card shows here with how many you have.</p>'; return; }
+  if (!st.cards.length || st.sample) { out.innerHTML = '<p class="empty">Load the real card list first (Settings › Card list), so names can be matched.</p>'; return; }
+  const F = st.wl.filter, sum = k => wlRes.reduce((a, r) => a + k(r), 0);
+  const want = sum(r => r.qty), have = sum(r => r.status === 'unknown' ? 0 : Math.min(r.held, r.qty));
+  const full = wlRes.filter(r => r.status === 'full').length, unk = wlRes.filter(r => r.status === 'unknown').length;
+  const val = sum(r => { if (r.status === 'unknown' || !r.held) return 0; let n = Math.min(r.held, r.qty), v = 0; for (const { c, x } of r.rows) { const k = Math.min(n, x.qty); n -= k; v += (priceFor(c.code, x.foil, 'sell', x.cond).v ?? 0) * k; if (!n) break; } return v; });
+  const counts = { all: wlRes.length, full, part: wlRes.filter(r => r.status === 'part').length, none: wlRes.filter(r => r.status === 'none' || r.status === 'unknown').length };
+  const shown = wlRes.map((r, i) => [r, i]).filter(([r]) => F === 'all' || r.status === F || (F === 'none' && r.status === 'unknown'));
+  const seg = (v, t) => `<button data-act="wl-filter" data-v="${v}" aria-pressed="${F === v}">${t} ${counts[v]}</button>`;
+  out.innerHTML = `<div class="bsum"><span><b>${full}</b> of ${wlRes.length} lines fully in stock</span><span><b>${have}</b> of ${want} cards</span>${have ? `<span>worth <b>${money(val)}</b> at your sell prices</span>` : ''}${unk ? `<span class="wl-warn"><b>${unk}</b> not recognised</span>` : ''}</div>
+    <div class="row"><div class="seg sm" role="group" aria-label="Show">${seg('all', 'All')}${seg('full', 'Have all')}${seg('part', 'Short')}${seg('none', 'Missing')}</div></div>
+    ${shown.length ? `<div class="tiles browse wl">${shown.map(([r, i]) => wlTile(r, i)).join('')}</div>` : '<p class="empty">Nothing in this group.</p>'}
+    <div class="row"><button class="primary" data-act="wl-sell" ${have ? '' : 'disabled'}>${have ? `Add the ${have} I have to Sell` : 'Nothing in stock to sell'}</button><button class="secondary" data-act="wl-copy" ${have < want ? '' : 'disabled'}>Copy what's missing</button></div>
+    <div class="row"><input type="text" id="wlWho" placeholder="Customer name" value="${esc(st.wl.who)}" aria-label="Customer name" style="flex:1;min-width:140px"><button class="secondary" data-act="wl-save" ${wlRes.some(r => r.card && r.held < r.qty) ? '' : 'disabled'}>Save what's missing as their wants</button></div>`;
+  wireImages(out);
+  const who = $('wlWho'); if (who) who.addEventListener('input', () => { st.wl.who = who.value; saveWl(); });
+}
+function renderWantListDrawer(d) {
+  d.innerHTML = `<div class="dhead"><h2>Check a wants list</h2><span class="row"><button class="ghost" data-act="wl-back">Wants</button><button class="ghost" data-act="close">Close <kbd>Esc</kbd></button></span></div>
+  <section class="box">
+    <p>Paste a list, one card per line, like <b>3x Noxus Hopeful</b>. A note in brackets picks a version, such as <b>(V.1 - Epic)</b>, <b>(Alt art)</b> or <b>(Foil)</b>. With no note, any normal printing counts.</p>
+    <textarea id="wlText" rows="7" spellcheck="false" aria-label="Wants list" placeholder="3x Noxus Hopeful&#10;1x Leblanc, Everywhere at Once (V.1 - Epic)&#10;2x Sacrifice">${esc(st.wl.text)}</textarea>
+    <div class="row"><button class="secondary" data-act="wl-clear" ${st.wl.text ? '' : 'disabled'}>Clear</button></div>
+  </section>
+  <section id="wlOut" class="wlout"></section>`;
+  const t = $('wlText'); let timer = 0;
+  t.addEventListener('input', () => { st.wl.text = t.value; saveWl(); clearTimeout(timer); timer = setTimeout(renderWantListOut, 250); });
+  renderWantListOut();
+  if (!st.wl.text) setTimeout(() => t.focus(), 30);
+}
+function wantListAction(act, b) {
+  const W = st.wl;
+  if (act === 'wl-open') return openDrawer('wantlist');
+  if (act === 'wl-back') return openDrawer('wants');
+  if (act === 'wl-clear') { W.text = ''; W.picks = {}; saveWl(); return renderDrawer(); }
+  if (act === 'wl-filter') { W.filter = b.dataset.v; return renderWantListOut(); }
+  if (act === 'wl-pick' || act === 'wl-unpick') {
+    const r = wlRes[+b.dataset.line]; if (!r) return;
+    if (act === 'wl-pick') W.picks[r.raw] = b.dataset.code; else delete W.picks[r.raw];
+    saveWl(); return renderWantListOut();
+  }
+  if (act === 'wl-copy') {
+    const lines = wlRes.filter(r => r.status === 'unknown' || r.held < r.qty).map(r => `${r.status === 'unknown' ? r.qty : r.qty - r.held}x ${r.card ? r.card.name : r.name}${r.note ? ` (${r.note})` : ''}`);
+    return copyText(lines.join('\n'));
+  }
+  if (act === 'wl-save') {
+    const who = W.who.trim(); if (!who) { toast("Add the customer's name"); $('wlWho')?.focus(); return; }
+    let n = 0;
+    for (const r of wlRes) {
+      if (!r.card || r.held >= r.qty) continue;
+      const c = r.card;
+      st.wants.push({ id: uid(), who, contact: '', code: c.code, name: c.name + (c.variant ? ` (${c.variant})` : ''), set: c.set, foil: !!r.foil, qty: r.qty - r.held, note: r.accept.length > 1 ? 'Any printing' : '', added: new Date().toISOString(), done: null });
+      n++;
+    }
+    persist('wants'); renderWantsBtn(); toast(`Saved ${n} want${n === 1 ? '' : 's'} for ${who}`); return;
+  }
+  if (act === 'wl-sell') {
+    snapshot();
+    let total = 0; const used = new Map(); // a copy only goes in once, even if two lines ask for the same card
+    for (const r of wlRes) {
+      if (!r.held || r.status === 'unknown') continue;
+      // Cheapest copies first, so "any printing" lines don't pull a special version when a normal one will do.
+      const rows = [...r.rows].sort((a, b) => (priceFor(a.c.code, a.x.foil, 'sell').v ?? 1e9) - (priceFor(b.c.code, b.x.foil, 'sell').v ?? 1e9));
+      let need = Math.min(r.held, r.qty);
+      for (const { c, x } of rows) {
+        if (!need) break;
+        const k = Math.min(need, x.qty - (used.get(x) || 0)); if (k <= 0) continue;
+        used.set(x, (used.get(x) || 0) + k); need -= k; total += k;
+        let line = findLine('sell', c.code, x.foil);
+        if (line) line.qty += k;
+        else { line = { code: c.code, name: c.name, set: c.set, qty: k, foil: !!x.foil, cond: x.cond || 'NM', price: null }; st.draft.sell.push(line); }
+        st.last = { list: 'sell', code: c.code, foil: !!x.foil };
+      }
+    }
+    st.target = 'sell'; saveDraft(); closeDrawer(); setTarget('sell');
+    toast(`Added ${total} card${total === 1 ? '' : 's'} from the list to Sell`); return;
+  }
 }
 
 /* ---------- deal summaries ---------- */
