@@ -291,6 +291,17 @@ small.up,b.up,.up{color:var(--sell)} small.down,b.down,.down{color:var(--buy)}
 .tradeseg{margin-top:8px}
 .parked{padding:8px 16px;border-bottom:1px solid var(--line);background:var(--sunk)}
 .hact{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.wl-tick{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.tile.wl-found{outline:3px solid var(--sell);outline-offset:-3px}
+.pl{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:3px;font-size:14px}
+.pl small{color:var(--muted)}
+.pl-h{margin:10px 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cashup{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;font-size:14px}
+.cashup input{width:90px;margin-left:6px;font:inherit;font-size:14px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+details.sold summary{cursor:pointer;font-size:13px;color:var(--muted)}
+details.sold ol{margin:6px 0 0;padding-left:20px;font-size:13px;display:grid;gap:2px}
+.rqr{display:grid;justify-items:start;gap:4px;margin:4px 0}.rqr svg{width:180px;height:auto;background:#fff;border-radius:8px}.rqr small{color:var(--muted)}
+.sres .fz{font-size:13px;color:var(--warn);padding:6px 10px;list-style:none}
 .mini.confirm{border-color:var(--warn);color:var(--warn)}
 .bulkbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:13px;color:var(--muted)}
 .bulkbar select,.bulkbar input{font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
@@ -407,6 +418,7 @@ small.up,b.up,.up{color:var(--sell)} small.down,b.down,.down{color:var(--buy)}
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 <input type="file" id="fileIn" multiple accept=".csv,.json,.txt,text/csv,application/json" hidden>
 
+<script src="qrcode.js"></script>
 <script>
 (() => {
 'use strict';
@@ -747,6 +759,7 @@ function completeDeal() {
   for (const l of entry.sell) { const c = cogs.get(l.code + '|' + (l.foil ? 1 : 0)); if (c && c.n) { l.cost = Math.round(c.cost * 100) / 100; l.costN = c.n; } }
   // No cap on history: sync would treat trimmed deals as deletions and remove them from every device.
   st.history.unshift(entry);
+  st.lastDeal = { entry, at: Date.now() };
   persist('history');
   st.draft = { sell: [], buy: [] }; st.last = null; saveDraft();
   goHome(); renderDeal();
@@ -882,6 +895,7 @@ function renderInventoryDrawer(d) {
     <p>Value uses your sell prices, reduced for played condition (Settings › Condition and bulk). Cards you buy through a deal remember what you paid; type a cost against any other row below.</p>
   </section>
   ${moversHTML()}
+  ${soldListedHTML()}
   <section class="box" id="sec-export"><h3>Export for Cardmarket</h3>
     <div class="row"><select id="invF" aria-label="Location to export"><option value="*">All locations</option>${S.locations.map(l => `<option ${F.loc === l ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
       <label><input type="checkbox" id="invListed" ${F.listed ? 'checked' : ''}> Include cards already listed</label></div>
@@ -964,6 +978,41 @@ function cmListPrice(code, foil) {
   if (v == null) return '';
   return Math.max(Number(S.listMin) || 0, Math.round(v * 100) / 100).toFixed(2);
 }
+// Copies sold at the till that were listed on Cardmarket, from deals not yet marked as dealt with.
+function soldListed() {
+  const m = new Map(), deals = [];
+  for (const h of st.history) {
+    if (h.cmCleared || !h.moves) continue;
+    let any = false;
+    for (const mv of h.moves) {
+      if (!(mv.qty < 0 && mv.listed)) continue;
+      any = true;
+      const k = [mv.code, mv.foil ? 1 : 0, mv.cond, mv.lang].join('|');
+      let r = m.get(k); if (!r) m.set(k, r = { ...mv, n: 0, ids: [] });
+      r.n += -mv.qty; if (!r.ids.includes(h.id)) r.ids.push(h.id);
+    }
+    if (any) deals.push(h.id);
+  }
+  return { rows: [...m.values()].sort((a, b) => a.code.localeCompare(b.code)), deals };
+}
+function soldListedHTML() {
+  const { rows, deals } = soldListed(); if (!rows.length) return '';
+  const n = rows.reduce((a, r) => a + r.n, 0);
+  return `<section class="box" id="sec-sold-listed"><h3>Sold here, still listed on Cardmarket · ${n}</h3>
+    <p>These copies were sold at the till while they were listed on Cardmarket. Take the listings down, or lower their quantity, so they can't sell twice. The file lists each card with its Cardmarket ID and how many to remove.</p>
+    <ul class="pl">${rows.slice(0, 30).map(r => `<li><span class="num">${r.n}×</span> ${esc(r.name || r.code)} <span class="code">${esc(r.code)}</span>${r.foil ? ' <span class="foil">FOIL</span>' : ''} ${esc(r.cond || '')} ${esc(r.lang || '')} <small>from ${esc(r.loc || '')}</small></li>`).join('')}</ul>${rows.length > 30 ? `<p>and ${rows.length - 30} more in the file.</p>` : ''}
+    <div class="row"><button class="primary" data-act="sold-listed-csv">Download the list (CSV)</button><button class="secondary" data-act="sold-listed-done">Mark ${deals.length === 1 ? 'it' : 'them all'} as taken down</button></div>
+  </section>`;
+}
+function soldListedCSV() {
+  const out = [['cardmarketId', 'quantity_to_remove', 'name', 'set', 'cn', 'condition', 'language', 'isReverseHolo', 'location', 'deal_ids']];
+  const setName = id => (st.sets.find(x => x.id === id) || {}).name || id;
+  for (const r of soldListed().rows) {
+    const c = st.byCode.get(r.code) || {}, p = st.prices[r.code] || {};
+    out.push([p.cmId ?? '', r.n, c.name || r.name, setName(r.set || c.set), c.num || parseInt(String(r.code).split('-')[1], 10) || '', r.cond, r.lang, r.foil ? 'true' : 'false', r.loc, r.ids.join(' ')]);
+  }
+  return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
 async function exportCardmarket() {
   const S = st.settings, rows = filteredInv();
   if (!rows.length) { toast('Nothing to export'); return; }
@@ -1015,7 +1064,7 @@ function stockFromDeal(sell, buy) {
         if (!need) break; const t = Math.min(need, x.qty);
         const a = unitCost(x), k = a == null ? 0 : Math.min(t, x.costN);
         if (k) { c.cost += a * k; c.n += k; x.costN -= k; x.costSum -= a * k; }
-        moves.push({ code: l.code, foil: !!l.foil, qty: -t, cond: x.cond, lang: x.lang, loc: x.loc, name: x.name, set: x.set, ...(k ? { cost: Math.round(a * 10000) / 10000, k } : {}) });
+        moves.push({ code: l.code, foil: !!l.foil, qty: -t, cond: x.cond, lang: x.lang, loc: x.loc, name: x.name, set: x.set, ...(k ? { cost: Math.round(a * 10000) / 10000, k } : {}), ...(x.listed ? { listed: true } : {}) });
         x.qty -= t; need -= t; taken += t; if (x.listed) wasListed += t; fixCost(x);
       }
       if (c.n) cogs.set(ck, c);
@@ -1187,7 +1236,30 @@ function searchCards(q) {
     out.push([score, setRank.get(c.set) ?? 99, c.num, c]);
   }
   out.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);
+  st.fuzzy = false;
+  if (!out.length) { const f = fuzzyCards(q); st.fuzzy = f.length > 0; return f; }
   return out.slice(0, 60).map(x => x[3]);
+}
+// Close spellings, word by word: "jinks" finds Jinx, "lebanc everywhere" finds Leblanc, Everywhere at Once.
+const fzWords = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+let fzIdx = null, fzOf = null;
+function fuzzyCards(q) {
+  const qt = fzWords(q).filter(t => t.length >= 3); if (!qt.length) return [];
+  if (fzOf !== st.cards) { fzIdx = new Map(); for (const c of st.cards) { const k = c.name.toLowerCase(); if (!fzIdx.has(k)) fzIdx.set(k, { w: fzWords(c.name), cards: [] }); fzIdx.get(k).cards.push(c); } fzOf = st.cards; }
+  const hits = [];
+  for (const { w, cards } of fzIdx.values()) {
+    let score = 0;
+    for (const t of qt) {
+      const max = t.length <= 4 ? 1 : t.length <= 8 ? 2 : 3;
+      let best = max + 1;
+      for (const x of w) { if (x.startsWith(t)) { best = 0; break; } best = Math.min(best, lev(t, x, max), x.length > t.length ? lev(t, x.slice(0, t.length), max) : max + 1); }
+      if (best > max) { score = -1; break; }
+      score += best;
+    }
+    if (score >= 0) hits.push([score, cards]);
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  return hits.slice(0, 20).flatMap(h => h[1]).slice(0, 60);
 }
 
 /* ---------- images ---------- */
@@ -1319,7 +1391,7 @@ function renderStage() {
 }
 function searchRows() {
   const H = heldMap();
-  return st.results.map((c, i) => {
+  return (st.fuzzy && st.results.length ? '<li class="fz">No exact match. Closest spellings:</li>' : '') + st.results.map((c, i) => {
     const p = priceFor(c.code, false, st.target === 'stock' ? 'sell' : st.target, undefined, st.target === 'buy' ? dealBuyPct() : null), hc = heldTotal(H, c.code);
     return `<li><button class="srow ${i === st.hi ? 'hi' : ''}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}">
       <span class="dot"></span>
@@ -1583,6 +1655,12 @@ document.addEventListener('click', e => {
     case 'cash': st.draft.cash = +b.dataset.v; saveDraft(); renderDeal(); return;
     case 'trade': snapshot(); st.draft.trade = b.dataset.v === '1'; saveDraft(); renderDeal(); refreshTiles(); return;
     case 'deal-void': return voidDeal(b.dataset.id, false);
+    case 'deal-receipt': {
+      const h = st.history.find(x => x.id === b.dataset.id); if (!h) return;
+      st.receiptOpen = st.receiptOpen === h.id ? null : h.id;
+      if (st.receiptOpen) { st.lastDeal = { entry: h, at: Date.now() }; pushCustomer(); }
+      return renderDrawer();
+    }
     case 'deal-reopen': return voidDeal(b.dataset.id, true);
     case 'b-add': {
       const c = st.byCode.get(code); if (!c) return;
@@ -1609,8 +1687,10 @@ document.addEventListener('click', e => {
     case 'want-clear': st.wantForm.code = ''; renderDrawer(); setTimeout(() => $('wQ')?.focus(), 30); return;
     case 'want-add': return addWant();
     case 'want-done': case 'want-undone': case 'want-rm': case 'want-sell': return wantAction(act, b.dataset.id);
-    case 'wl-open': case 'wl-back': case 'wl-clear': case 'wl-filter': case 'wl-pick': case 'wl-unpick': case 'wl-copy': case 'wl-save': case 'wl-sell': return wantListAction(act, b);
+    case 'wl-open': case 'wl-back': case 'wl-clear': case 'wl-filter': case 'wl-pick': case 'wl-unpick': case 'wl-copy': case 'wl-save': case 'wl-sell':
+    case 'wl-tick': case 'wl-tinc': case 'wl-tdec': case 'wl-tsell': return wantListAction(act, b);
     case 'want-showdone': st.wantShowDone = !st.wantShowDone; return renderDrawer();
+    case 'pull-copy': return copyText(pullListText());
     case 'export-wants': return saveFile(`rift-till-wants-${new Date().toISOString().slice(0, 10)}.csv`, wantsCSV());
     case 'export-summary': return saveFile(`rift-till-summary-${new Date().toISOString().slice(0, 10)}.csv`, summaryCSV());
     case 'event-end': st.settings.event = ''; persist('settings'); renderDrawer(); renderDeal(); toast('Event ended. New deals are grouped by day.'); return;
@@ -1640,6 +1720,7 @@ function renderDrawer() {
         <p>Name the show you're at, and every deal you complete is filed under it. With no event set, deals are grouped by day.</p>
         <div class="row"><input type="text" id="eventName" style="flex:1" placeholder="e.g. Leeds Card Show, 29 Nov" value="${esc(S.event)}" list="eventList" aria-label="Current event"><datalist id="eventList">${events.map(e => `<option value="${esc(e)}">`).join('')}</datalist>${S.event ? '<button class="secondary" data-act="event-end">End event</button>' : ''}</div>
       </section>
+      ${cashUpHTML()}
       <section class="box"><h3>By event or day</h3>
         ${ev.length ? `<ul class="hist">${ev.slice(0, 30).map(summaryItem).join('')}</ul>` : '<p>Completed deals are summarised here.</p>'}
         ${mo.length ? `<h3>By month</h3>${monthTable(mo)}` : ''}
@@ -1654,9 +1735,11 @@ function renderDrawer() {
         <small>${new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}${h.event ? ' · ' + esc(h.event) : ''}${h.pay ? ' · ' + esc(h.pay) : ''}</small>
         <small>sold ${n(h.sell)} for ${money(h.totals.sell)} · bought ${n(h.buy)} for ${money(h.totals.buy)}${h.trade ? ' in trade' : ''}${h.totals.adj ? ` · discount ${money(h.totals.adj)}` : ''}${pr.known ? ` · profit ${signed(pr.profit)} on ${pr.known} card${pr.known === 1 ? '' : 's'}` : ''}</small>
         <small>${esc([...h.sell.map(l => '↑ ' + l.qty + '× ' + l.name), ...h.buy.map(l => '↓ ' + l.qty + '× ' + l.name)].slice(0, 6).join(', '))}${h.sell.length + h.buy.length > 6 ? '…' : ''}</small>
-        <span class="hact"><button class="mini" data-act="deal-reopen" data-id="${esc(h.id)}" title="Take it out of Deals, put its stock back, and load it as the current deal to fix">Reopen to edit</button><button class="mini ${(st.confirm.void || {}).id === h.id ? 'confirm' : ''}" data-act="deal-void" data-id="${esc(h.id)}">${(st.confirm.void || {}).id === h.id ? 'Press again to void' : 'Void'}</button></span></li>`;
+        ${st.receiptOpen === h.id ? `<div class="rqr">${qrSVG(receiptText(h))}<small>Customer scans this for their receipt.</small></div>` : ''}
+        <span class="hact"><button class="mini" data-act="deal-receipt" data-id="${esc(h.id)}">${st.receiptOpen === h.id ? 'Hide receipt' : 'Receipt QR'}</button><button class="mini" data-act="deal-reopen" data-id="${esc(h.id)}" title="Take it out of Deals, put its stock back, and load it as the current deal to fix">Reopen to edit</button><button class="mini ${(st.confirm.void || {}).id === h.id ? 'confirm' : ''}" data-act="deal-void" data-id="${esc(h.id)}">${(st.confirm.void || {}).id === h.id ? 'Press again to void' : 'Void'}</button></span></li>`;
       }).join('')}</ul>` : `<p class="empty">Completed deals appear here. Press <kbd>Ctrl</kbd><kbd>Enter</kbd> twice to complete one.</p>`}
       </section>`;
+    for (const id of ['cuFloat', 'cuCount']) { const el = $(id); if (el) el.addEventListener('change', () => setCashUp(id === 'cuFloat' ? 'float' : 'counted', el.value)); }
     $('eventName').addEventListener('change', e => {
       S.event = e.target.value.trim(); persist('settings'); renderDrawer(); renderDeal();
       toast(S.event ? 'Deals now go under ' + S.event : 'No event set. Deals are grouped by day.');
@@ -1798,6 +1881,12 @@ async function drawerAction(act, btn) {
     case 'backup': return backupNow();
     case 'pick-folder': return pickUpdateFolder();
     case 'export-cm': return exportCardmarket();
+    case 'sold-listed-csv': return saveFile(`cardmarket-sold-at-till-${new Date().toISOString().slice(0, 10)}.csv`, soldListedCSV());
+    case 'sold-listed-done': {
+      const { deals } = soldListed(), at = new Date().toISOString();
+      for (const h of st.history) if (deals.includes(h.id)) h.cmCleared = at;
+      persist('history'); renderDrawer(); toast('Marked as taken down on Cardmarket'); return;
+    }
     case 'export-inv': return saveFile(`rift-till-inventory-${new Date().toISOString().slice(0, 10)}.csv`, inventoryCSV());
     case 'loc-add': return addLocation();
     case 'loc-rm': return removeLocation(+btn.dataset.locI);
@@ -2505,6 +2594,7 @@ function renderWantsDrawer(d) {
       <div class="row"><button class="primary" data-act="want-add">Add want</button></div>
     </div>
   </section>
+  ${pullListHTML()}
   <section class="box"><h3>Open wants · ${open.length}</h3>
     ${open.length ? `<ul class="hist">${sorted(open).map(item).join('')}</ul>` : '<p>No open wants. When a card someone wants comes into stock, it moves to the top here, the Wants button shows it, and you get a message as you add it.</p>'}
     <div class="row"><button class="secondary" data-act="export-wants" ${st.wants.length ? '' : 'disabled'}>Export wants (CSV)</button>${done.length ? `<button class="secondary" data-act="want-showdone">${st.wantShowDone ? 'Hide' : 'Show'} done (${done.length})</button>` : ''}</div>
@@ -2518,6 +2608,34 @@ function renderWantsDrawer(d) {
     q.addEventListener('input', () => { F.q = q.value; $('wSug').innerHTML = wantSuggestions(); });
     q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const c = searchCards(F.q)[0]; if (c) { F.code = c.code; F.q = ''; renderDrawer(); } } });
   }
+}
+// Open wants matched to stock, grouped by the box each copy is in, so they can be pulled before a show.
+function pullList() {
+  const used = new Map(), groups = new Map();
+  for (const w of st.wants.filter(w => !w.done)) {
+    let need = w.qty;
+    const rows = st.inv.filter(x => x.code === w.code && (!w.foil || x.foil)).sort((a, b) => (a.listed ? 1 : 0) - (b.listed ? 1 : 0) || a.loc.localeCompare(b.loc));
+    for (const x of rows) {
+      if (!need) break;
+      const k = Math.min(need, x.qty - (used.get(x) || 0)); if (k <= 0) continue;
+      used.set(x, (used.get(x) || 0) + k); need -= k;
+      if (!groups.has(x.loc)) groups.set(x.loc, []);
+      groups.get(x.loc).push({ w, x, k });
+    }
+  }
+  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+}
+function pullListText() {
+  return pullList().map(([loc, items]) => `${loc}\n` + items.map(({ w, x, k }) => `  ${k}x ${x.name} ${x.code}${x.foil ? ' foil' : ''} ${x.cond} - for ${w.who}`).join('\n')).join('\n\n');
+}
+function pullListHTML() {
+  const g = pullList(); if (!g.length) return '';
+  const n = g.reduce((a, [, items]) => a + items.reduce((b, i) => b + i.k, 0), 0);
+  return `<section class="box"><h3>Pull list · ${n} card${n === 1 ? '' : 's'}</h3>
+    <p>Open wants you have in stock, by where each copy is kept, so you can pull them before a show.</p>
+    ${g.map(([loc, items]) => `<h4 class="pl-h">${esc(loc)}</h4><ul class="pl">${items.map(({ w, x, k }) => `<li><span class="num">${k}×</span> ${esc(x.name)} <span class="code">${esc(x.code)}</span>${x.foil ? ' <span class="foil">FOIL</span>' : ''} ${esc(x.cond)}${x.listed ? ' <span class="listed">LISTED</span>' : ''} <small>for ${esc(w.who)}</small></li>`).join('')}</ul>`).join('')}
+    <div class="row"><button class="secondary" data-act="pull-copy">Copy pull list</button></div>
+  </section>`;
 }
 function addWant() {
   const F = st.wantForm, c = F.code && st.byCode.get(F.code);
@@ -2555,9 +2673,9 @@ function wantsCSV() {
    a rarity ("Epic", "Showcase"), Cardmarket's "V.n" numbering, "Alt art", "Signature", "Overnumbered" or "Foil".
    With no note, any normal printing counts and special versions are shown separately. */
 const LS_WL = 'riftTill.wantlist.v1';
-st.wl = { text: '', filter: 'all', who: '', picks: {} };
+st.wl = { text: '', filter: 'all', who: '', picks: {}, ticks: {} };
 try { Object.assign(st.wl, JSON.parse(localStorage.getItem(LS_WL) || '{}')); } catch (e) {}
-const saveWl = () => { try { localStorage.setItem(LS_WL, JSON.stringify({ text: st.wl.text, who: st.wl.who, picks: st.wl.picks })); } catch (e) {} };
+const saveWl = () => { try { localStorage.setItem(LS_WL, JSON.stringify({ text: st.wl.text, who: st.wl.who, picks: st.wl.picks, ticks: st.wl.ticks })); } catch (e) {} };
 const wlKey = s => cmName(String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, ''));
 let wlIdx = null, wlIdxOf = null;
 function wlIndex() {
@@ -2666,7 +2784,8 @@ function wlTile(r, i) {
   const label = r.status === 'full' ? `Have ${r.qty === 1 ? 'it' : 'all ' + r.qty}${r.held > r.qty ? ` <small>(${r.held} in stock)</small>` : ''}` : r.status === 'part' ? `Have ${r.held}, short ${short}` : 'None in stock';
   const vers = r.accept.length > 1 ? `any of ${r.accept.length} printings` : `${esc(c.code)}${c.rarity ? ' · ' + esc(c.rarity) : ''}`;
   const heldBy = r.rows.length && r.accept.length > 1 ? [...new Set(r.rows.map(x => x.c.code))].join(', ') : '';
-  return `<div class="tile ${c.img ? '' : 'noimg'} wl-${r.status} ${r.status === 'none' ? 'missing' : ''}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}" title="${esc(r.raw)}">
+  const found = st.wl.ticks[r.raw] || 0;
+  return `<div class="tile ${c.img ? '' : 'noimg'} wl-${r.status} ${r.status === 'none' && !found ? 'missing' : ''} ${found ? 'wl-found' : ''}" data-code="${esc(c.code)}" style="--dc:${domColor(c.domains[0])}" title="${esc(r.raw)}">
     <span class="have wl-b ${r.status}">${r.held}/${r.qty}</span>
     <span class="art">${c.img ? `<img alt="" loading="lazy" decoding="async" data-code="${esc(c.code)}">` : ''}<span class="cost">${c.cost ?? ''}</span><span class="ty">${esc(c.cat)}</span></span>
     <span class="face"><span class="nm">${esc(c.name)}</span>${c.variant ? `<span class="vtag">${esc(c.variant)}</span>` : ''}${r.foil ? '<span class="vtag">Foil only</span>' : ''}
@@ -2677,6 +2796,9 @@ function wlTile(r, i) {
       ${r.fuzzy ? `<span class="held wl-warn">Read “${esc(r.name)}” as this</span>` : ''}
       ${r.why ? `<span class="held wl-warn">${esc(r.why)}, showing the closest</span>` : ''}
       ${r.picked ? `<span class="held">You picked this <button class="linkbtn" data-act="wl-unpick" data-line="${i}">undo</button></span>` : ''}
+      <span class="wl-tick">${found
+        ? `<button class="mini s" data-act="wl-tick" data-line="${i}" title="Untick">✓ Found ${found}</button><button class="mini" data-act="wl-tdec" data-line="${i}" aria-label="One fewer">−</button><button class="mini" data-act="wl-tinc" data-line="${i}" aria-label="One more">+</button>`
+        : `<button class="mini" data-act="wl-tick" data-line="${i}" title="Tick it off as you find the card, even if stock says none">Mark found</button>`}</span>
     </span></div>`;
 }
 let wlRes = [];
@@ -2692,10 +2814,11 @@ function renderWantListOut() {
   const counts = { all: wlRes.length, full, part: wlRes.filter(r => r.status === 'part').length, none: wlRes.filter(r => r.status === 'none' || r.status === 'unknown').length };
   const shown = wlRes.map((r, i) => [r, i]).filter(([r]) => F === 'all' || r.status === F || (F === 'none' && r.status === 'unknown'));
   const seg = (v, t) => `<button data-act="wl-filter" data-v="${v}" aria-pressed="${F === v}">${t} ${counts[v]}</button>`;
-  out.innerHTML = `<div class="bsum"><span><b>${full}</b> of ${wlRes.length} lines fully in stock</span><span><b>${have}</b> of ${want} cards</span>${have ? `<span>worth <b>${money(val)}</b> at your sell prices</span>` : ''}${unk ? `<span class="wl-warn"><b>${unk}</b> not recognised</span>` : ''}</div>
+  const nFound = wlRes.reduce((a, r) => a + (r.card ? st.wl.ticks[r.raw] || 0 : 0), 0);
+  out.innerHTML = `<div class="bsum"><span><b>${full}</b> of ${wlRes.length} lines fully in stock</span>${nFound ? `<span><b>${nFound}</b> marked found</span>` : ''}<span><b>${have}</b> of ${want} cards</span>${have ? `<span>worth <b>${money(val)}</b> at your sell prices</span>` : ''}${unk ? `<span class="wl-warn"><b>${unk}</b> not recognised</span>` : ''}</div>
     <div class="row"><div class="seg sm" role="group" aria-label="Show">${seg('all', 'All')}${seg('full', 'Have all')}${seg('part', 'Short')}${seg('none', 'Missing')}</div></div>
     ${shown.length ? `<div class="tiles browse wl">${shown.map(([r, i]) => wlTile(r, i)).join('')}</div>` : '<p class="empty">Nothing in this group.</p>'}
-    <div class="row"><button class="primary" data-act="wl-sell" ${have ? '' : 'disabled'}>${have ? `Add the ${have} I have to Sell` : 'Nothing in stock to sell'}</button><button class="secondary" data-act="wl-copy" ${have < want ? '' : 'disabled'}>Copy what's missing</button></div>
+    <div class="row"><button class="primary" data-act="wl-tsell" ${nFound ? '' : 'disabled'} title="Adds every card you ticked as found, whether or not it's in stock">${nFound ? `Add the ${nFound} found to Sell` : 'Tick cards as you find them'}</button><button class="${nFound ? 'secondary' : 'primary'}" data-act="wl-sell" ${have ? '' : 'disabled'}>${have ? `Add the ${have} I have to Sell` : 'Nothing in stock to sell'}</button><button class="secondary" data-act="wl-copy" ${have < want ? '' : 'disabled'}>Copy what's missing</button></div>
     <div class="row"><input type="text" id="wlWho" placeholder="Customer name" value="${esc(st.wl.who)}" aria-label="Customer name" style="flex:1;min-width:140px"><button class="secondary" data-act="wl-save" ${wlRes.some(r => r.card && r.held < r.qty) ? '' : 'disabled'}>Save what's missing as their wants</button></div>`;
   wireImages(out);
   const who = $('wlWho'); if (who) who.addEventListener('input', () => { st.wl.who = who.value; saveWl(); });
@@ -2717,7 +2840,38 @@ function wantListAction(act, b) {
   const W = st.wl;
   if (act === 'wl-open') return openDrawer('wantlist');
   if (act === 'wl-back') return openDrawer('wants');
-  if (act === 'wl-clear') { W.text = ''; W.picks = {}; saveWl(); return renderDrawer(); }
+  if (act === 'wl-clear') { W.text = ''; W.picks = {}; W.ticks = {}; saveWl(); return renderDrawer(); }
+  if (act === 'wl-tick' || act === 'wl-tinc' || act === 'wl-tdec') {
+    const r = wlRes[+b.dataset.line]; if (!r || !r.card) return;
+    const cur = W.ticks[r.raw] || 0;
+    const next = act === 'wl-tick' ? (cur ? 0 : r.qty) : act === 'wl-tinc' ? cur + 1 : cur - 1;
+    if (next > 0) W.ticks[r.raw] = next; else delete W.ticks[r.raw];
+    saveWl(); return renderWantListOut();
+  }
+  if (act === 'wl-tsell') {
+    snapshot();
+    let total = 0, unstocked = 0; const used = new Map();
+    for (const r of wlRes) {
+      const want = r.card ? W.ticks[r.raw] || 0 : 0; if (!want) continue;
+      let need = want;
+      // copies the app knows about first, cheapest first; the rest as the card shown, since it's in your hand
+      const rows = [...r.rows].sort((a, b) => (priceFor(a.c.code, a.x.foil, 'sell').v ?? 1e9) - (priceFor(b.c.code, b.x.foil, 'sell').v ?? 1e9));
+      const put = (c, foil, cond, k) => {
+        let line = findLine('sell', c.code, foil);
+        if (line) line.qty += k; else { line = { code: c.code, name: c.name, set: c.set, qty: k, foil: !!foil, cond: cond || 'NM', price: null }; st.draft.sell.push(line); }
+        st.last = { list: 'sell', code: c.code, foil: !!foil }; total += k;
+      };
+      for (const { c, x } of rows) {
+        if (!need) break;
+        const k = Math.min(need, x.qty - (used.get(x) || 0)); if (k <= 0) continue;
+        used.set(x, (used.get(x) || 0) + k); need -= k; put(c, x.foil, x.cond, k);
+      }
+      if (need) { unstocked += need; put(r.card, r.foil, 'NM', need); }
+      delete W.ticks[r.raw];
+    }
+    saveWl(); st.target = 'sell'; saveDraft(); closeDrawer(); setTarget('sell');
+    toast(`Added ${total} found card${total === 1 ? '' : 's'} to Sell${unstocked ? ` (${unstocked} not in the app's stock)` : ''}`); return;
+  }
   if (act === 'wl-filter') { W.filter = b.dataset.v; return renderWantListOut(); }
   if (act === 'wl-pick' || act === 'wl-unpick') {
     const r = wlRes[+b.dataset.line]; if (!r) return;
@@ -2777,22 +2931,63 @@ function summarize(by) {
     const key = by === 'month' ? h.at.slice(0, 7) : (h.event ? 'e:' + h.event : 'd:' + day);
     let g = m.get(key);
     if (!g) m.set(key, g = {
-      key, deals: 0, sold: 0, bought: 0, net: 0, pay: {}, profit: 0, known: 0, cardsIn: 0, cardsOut: 0, first: h.at, last: h.at,
+      key, deals: 0, sold: 0, bought: 0, net: 0, pay: {}, profit: 0, known: 0, cardsIn: 0, cardsOut: 0, first: h.at, last: h.at, items: new Map(),
       label: by === 'month' ? new Date(h.at.slice(0, 7) + '-15T12:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
         : h.event || new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }),
     });
     g.deals++; g.sold += h.totals.sell - (h.totals.adj || 0); g.bought += h.totals.buy; g.net += h.totals.net;
     const p = h.pay || 'Not recorded'; g.pay[p] = (g.pay[p] || 0) + h.totals.net;
     const pr = dealProfit(h); g.profit += pr.profit; g.known += pr.known;
+    for (const l of h.sell || []) { const k = l.code + '|' + (l.foil ? 1 : 0); let it = g.items.get(k); if (!it) g.items.set(k, it = { code: l.code, name: l.name, foil: !!l.foil, bulk: !!l.bulk, qty: 0, rev: 0 }); it.qty += l.qty; it.rev += (l.unit || 0) * l.qty; }
     g.cardsOut += (h.sell || []).reduce((a, l) => a + l.qty, 0); g.cardsIn += (h.buy || []).reduce((a, l) => a + l.qty, 0);
     if (h.at < g.first) g.first = h.at; if (h.at > g.last) g.last = h.at;
   }
   return [...m.values()].sort((a, b) => b.last.localeCompare(a.last));
 }
+// Cash-up: float at the start + cash taken − cash paid out = what should be in the box. Kept per event (or per day).
+const groupKey = () => st.settings.event ? 'e:' + st.settings.event : 'd:' + new Date().toISOString().slice(0, 10);
+function cashExpected(key, cu) {
+  const g = summarize('event').find(x => x.key === key);
+  const cash = g ? g.pay.Cash || 0 : 0;
+  return { cash: Math.round(cash * 100) / 100, expected: Math.round(((+cu.float || 0) + cash) * 100) / 100 };
+}
+function cashUpHTML() {
+  const key = groupKey(), cu = (st.settings.cashups || {})[key] || {}, e = cashExpected(key, cu);
+  const diff = cu.counted != null ? Math.round((cu.counted - e.expected) * 100) / 100 : null;
+  return `<section class="box" id="sec-cashup"><h3>Cash-up · ${esc(st.settings.event || 'today')}</h3>
+    <div class="cashup">
+      <label>Float at the start £<input type="number" id="cuFloat" min="0" step="0.01" value="${cu.float ?? ''}" placeholder="0.00"></label>
+      <span>Cash from deals <b class="num">${signed(e.cash)}</b></span>
+      <span>Should be in the box <b class="num">${money(e.expected)}</b></span>
+      <label>Counted £<input type="number" id="cuCount" min="0" step="0.01" value="${cu.counted ?? ''}" placeholder="0.00"></label>
+      ${diff == null ? '' : `<span class="${diff === 0 ? 'up' : diff > 0 ? 'up' : 'down'}"><b>${diff === 0 ? 'Spot on' : diff > 0 ? money(diff) + ' over' : money(-diff) + ' short'}</b></span>`}
+    </div>
+    <p>Cash from deals is what customers paid in cash minus what you paid out in cash, for ${st.settings.event ? 'this event' : "today's deals"}. Card and other payments aren't counted.</p>
+  </section>`;
+}
+function setCashUp(field, raw) {
+  const S = st.settings, key = groupKey(), v = parseFloat(raw);
+  const cu = { ...((S.cashups || {})[key] || {}) };
+  if (raw === '' || isNaN(v)) delete cu[field]; else cu[field] = Math.round(v * 100) / 100;
+  cu.at = new Date().toISOString();
+  S.cashups = { ...(S.cashups || {}), [key]: cu };
+  persist('settings'); renderDrawer();
+}
+// What sold at an event or on a day: the biggest earners first, and which of them you have none left of.
+function soldHTML(g) {
+  if (!g.items || !g.items.size) return '';
+  const H = heldMap(), items = [...g.items.values()].sort((a, b) => b.rev - a.rev || b.qty - a.qty);
+  const gone = st.inv.length ? items.filter(it => !it.bulk && heldOf(H, it.code, it.foil) === 0).length : 0;
+  return `<details class="sold"><summary>What sold · ${items.length} card${items.length === 1 ? '' : 's'}${gone ? ` · ${gone} now out of stock` : ''}</summary><ol>${items.slice(0, 25).map(it =>
+    `<li><span class="num">${it.qty}×</span> ${esc(it.name)}${it.foil ? ' <span class="foil">FOIL</span>' : ''} <span class="money num">${money(it.rev)}</span>${st.inv.length && !it.bulk && heldOf(H, it.code, it.foil) === 0 ? ' <span class="short">none left</span>' : ''}</li>`).join('')}</ol>${items.length > 25 ? `<small>and ${items.length - 25} more. Export all deals for the full list.</small>` : ''}</details>`;
+}
 function summaryItem(g) {
   return `<li><span class="top"><span>${esc(g.label)}</span><span class="money num">${signed(g.net)}</span></span>
     <small>${g.deals} deal${g.deals === 1 ? '' : 's'} · sold ${g.cardsOut} card${g.cardsOut === 1 ? '' : 's'} for ${money(g.sold)} · bought ${g.cardsIn} for ${money(g.bought)}</small>
-    <small>${Object.entries(g.pay).map(([k, v]) => `${esc(k)} ${signed(v)}`).join(' · ')}${g.known ? ` · profit ${signed(g.profit)} on ${g.known} card${g.known === 1 ? '' : 's'}` : ''}</small></li>`;
+    <small>${Object.entries(g.pay).map(([k, v]) => `${esc(k)} ${signed(v)}`).join(' · ')}${g.known ? ` · profit ${signed(g.profit)} on ${g.known} card${g.known === 1 ? '' : 's'}` : ''}</small>
+    ${(() => { const cu = (st.settings.cashups || {})[g.key]; if (!cu || cu.counted == null) return ''; const e = cashExpected(g.key, cu), d = Math.round((cu.counted - e.expected) * 100) / 100;
+      return `<small>Cash-up: float ${money(cu.float || 0)}, expected ${money(e.expected)}, counted ${money(cu.counted)} · <span class="${d < 0 ? 'down' : 'up'}">${d === 0 ? 'spot on' : d > 0 ? money(d) + ' over' : money(-d) + ' short'}</span></small>`; })()}
+    ${soldHTML(g)}</li>`;
 }
 function monthTable(mo) {
   return `<table class="mtable"><thead><tr><th>Month</th><th>Deals</th><th>Sold</th><th>Bought</th><th>Net</th><th>Profit</th></tr></thead><tbody>${mo.map(g =>
@@ -2804,6 +2999,25 @@ function summaryCSV() {
   for (const [by, arr] of [['event or day', summarize('event')], ['month', summarize('month')]]) for (const g of arr)
     out.push([by, g.label, g.first, g.last, g.deals, g.cardsOut, f(g.sold), g.cardsIn, f(g.bought), f(g.net), f(g.pay.Cash), f(g.pay.Card), f(g.pay.Other), f(g.profit), g.known]);
   return out.map(r => r.map(csvCell).join(',')).join('\r\n');
+}
+
+/* ---------- receipts ---------- */
+if (window.qrcode && qrcode.stringToBytesFuncs && qrcode.stringToBytesFuncs['UTF-8']) qrcode.stringToBytes = qrcode.stringToBytesFuncs['UTF-8'];
+// Plain text the customer's phone shows when they scan the QR. Kept short enough to scan easily from a screen.
+function receiptText(h) {
+  const L = [st.settings.shopName || 'Rift Till', new Date(h.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) + (h.event ? ' · ' + h.event : ''), 'Deal ' + h.id, ''];
+  const line = l => `${l.qty}x ${l.name}${l.foil ? ' (foil)' : ''}${l.cond && l.cond !== 'NM' && !l.bulk ? ' ' + l.cond : ''}  ${l.unit == null ? '' : money(l.unit * l.qty)}`;
+  if (h.sell.length) { L.push('You bought:'); h.sell.forEach(l => L.push(line(l))); L.push('  = ' + money(h.totals.sell), ''); }
+  if (h.buy.length) { L.push(h.trade ? 'You traded in:' : 'You sold us:'); h.buy.forEach(l => L.push(line(l))); L.push('  = ' + money(h.totals.buy), ''); }
+  if (h.totals.adj) L.push('Discount ' + money(h.totals.adj));
+  L.push((h.totals.net >= 0 ? 'You paid ' : 'We paid you ') + money(Math.abs(h.totals.net)) + (h.pay ? ' (' + h.pay + ')' : ''), 'Thank you!');
+  let t = L.join('\n');
+  if (t.length > 1200) t = t.slice(0, 1150) + '\n…\n' + L.slice(-2).join('\n');
+  return t;
+}
+function qrSVG(text) {
+  if (!window.qrcode) return '';
+  try { const q = qrcode(0, 'L'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); } catch (e) { return ''; }
 }
 
 /* ---------- customer screen ---------- */
@@ -2826,10 +3040,16 @@ li small{color:var(--muted);font-size:15px;margin-left:8px}
 .amt{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-size:92px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .pos .amt{color:var(--sell)}.neg .amt{color:var(--buy)}
 .idle{display:grid;place-items:center;text-align:center;font-size:30px}.idle small{display:block;color:var(--muted);font-size:18px;margin-top:8px}
+.qr{display:grid;justify-items:center;gap:10px}.qr svg{width:min(260px,60vw);height:auto;background:#fff;border-radius:10px}.qr small{font-size:18px;color:var(--muted)}
 </style></head><body><div id="c" style="display:contents"></div></body></html>`;
 let custWin = null;
 function customerHTML() {
   const name = esc(st.settings.shopName || 'Rift Till'), t = totals();
+  const recent = st.lastDeal && Date.now() - st.lastDeal.at < 15 * 60000 ? st.lastDeal.entry : null;
+  if (st.target !== 'stock' && !t.sell.qty && !t.buy.qty && recent) {
+    const svg = qrSVG(receiptText(recent));
+    return `<h1>${name}</h1><div class="idle"><div>Thank you!<small>${recent.totals.net >= 0 ? 'You paid' : 'We paid you'} ${money(Math.abs(recent.totals.net))}</small>${svg ? `<div class="qr" style="margin-top:22px">${svg}<small>Scan for your receipt</small></div>` : ''}</div></div><div></div>`;
+  }
   if (st.target === 'stock' || (!t.sell.qty && !t.buy.qty)) return `<h1>${name}</h1><div class="idle"><div>Welcome<small>Your cards and the total will show here.</small></div></div><div></div>`;
   const rows = list => st.draft[list].map(l => {
     const u = lineUnit(l, list), tags = [l.foil ? 'foil' : '', l.cond && l.cond !== 'NM' ? l.cond : ''].filter(Boolean).join(', ');
