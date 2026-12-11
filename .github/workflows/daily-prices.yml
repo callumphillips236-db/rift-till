@@ -1,0 +1,36 @@
+# Fetches Cardmarket prices, the card list and the euro rate every morning, and publishes them
+# on the "prices" branch. The till's Update prices button (and opening the till) loads them from there.
+name: Daily prices
+on:
+  schedule:
+    - cron: '20 5 * * *'   # about 5am UK time
+    - cron: '20 13 * * *'  # and again after lunch, in case Cardmarket published late
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: daily-prices
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the price file
+        run: node scripts/build-price-update.mjs out
+      - name: Publish it on the prices branch
+        working-directory: out
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git init -q -b prices
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Prices $(date -u +%F)"
+          # One commit only, replaced each day, so the repository doesn't grow.
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" prices

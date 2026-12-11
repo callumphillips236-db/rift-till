@@ -390,7 +390,7 @@ details.sold ol{margin:6px 0 0;padding-left:20px;font-size:13px;display:grid;gap
     <button class="ghost" id="openBrowse"><span>Browse</span><kbd>V</kbd></button>
     <button class="ghost" id="openHistory">Deals</button>
     <button class="ghost" id="openWants">Wants</button>
-    <button class="ghost" id="updPrices" title="Load the newest prices fetched by Update Rift Till.bat">Update prices</button>
+    <button class="ghost" id="updPrices" title="Fetch today's prices">Update prices</button>
     <button class="ghost" id="openSettings"><span class="netdot" id="netdot"></span>Settings</button>
   </header>
 
@@ -1290,7 +1290,7 @@ function renderHeader() {
     + (gAt ? ' · prices ' + new Date(gAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (stale ? ` (${age} days old)` : '') : '');
   $('dataInfo').classList.toggle('stale', stale);
   $('updPrices').classList.toggle('stale', stale);
-  $('updPrices').title = stale ? `Prices are ${age} days old. Run "Update Rift Till.bat", then press this` : 'Load the newest prices fetched by Update Rift Till.bat';
+  $('updPrices').title = stale ? `Prices are ${age} days old. Press to fetch today's (needs signal)` : "Fetch today's prices";
   renderWantsBtn();
   $('netdot').classList.toggle('on', navigator.onLine);
   $('netdot').classList.toggle('wait', navigator.onLine && Sync.state !== 'ok' && Sync.state !== 'paused');
@@ -1756,15 +1756,15 @@ function renderDrawer() {
     <p>Sync pulls every Riftbound card, with set number, domain, type and art, from TCGCSV, a free copy of TCGplayer's card catalogue that refreshes daily. The list is stored on this device, so the till works offline afterwards.</p>
     <div class="row"><button class="primary" data-act="sync">Sync card list</button><button class="secondary" data-act="cache-img" ${st.sample ? 'disabled' : ''}>Save card art for offline</button></div>
     <div class="row"><button class="secondary" data-act="import">Import file…</button><button class="secondary" data-act="export-pack" ${st.sample ? 'disabled' : ''}>Export card pack</button></div>
-    <p>To keep prices current without thinking about it, run <b>Turn on daily update.bat</b> once. Windows then fetches new prices every morning, and Rift Till loads them when it opens.</p>
-    <p>If Sync can't connect, run <b>Update Rift Till.bat</b> on the laptop. It downloads the card list and Cardmarket's price files into its folder, and Rift Till picks them up by itself the next time it opens, or straight away when you press <b>Update prices</b>. Import also accepts a card pack exported from another copy of Rift Till, or a CSV with code, name, domain and type columns.</p>
+    <p>Prices update by themselves. Every morning GitHub fetches Cardmarket's price guide, the card list and the euro rate, and the till loads them whenever it's opened with signal, on any device. Press <b>Update prices</b> at the top to check straight away. With no signal, the till keeps the last prices it loaded.</p>
+    <p>The laptop's <b>Update Rift Till.bat</b> still works as a backup: run it, then press Update prices on the laptop, and the newer of the two is used. Import also accepts a card pack exported from another copy of Rift Till, or a CSV with code, name, domain and type columns.</p>
   </section>
 
   <section class="box" id="sec-cm"><h3>Cardmarket prices</h3>
     <div class="status" id="cmStatus">${esc(st.cm.report || 'No Cardmarket data loaded.')}${st.cm.guideAt ? '\nPrice guide dated ' + esc(new Date(st.cm.guideAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })) : ''}</div>
     <p>Cardmarket publishes a free daily price guide for every Riftbound single. Its figures are Europe-wide and in euros, so set the rate below to convert them to pounds. Your own fixed sell and buy prices still take priority.</p>
     <div class="row"><button class="primary" data-act="cm-fetch">Update prices</button><button class="secondary" data-act="import">Import Cardmarket files…</button>${onWeb && window.showDirectoryPicker ? '<button class="secondary" data-act="pick-folder">Choose Rift Till folder…</button>' : ''}</div>
-    ${onWeb ? `<p>${window.showDirectoryPicker ? 'The daily price download lands in your Rift Till folder. Choose that folder once and Update prices reads it; the new prices then sync to your other devices.' : 'Prices are downloaded on the laptop and arrive here through sync.'}</p>` : ''}
+    ${onWeb ? `<p>New prices arrive every morning by themselves whenever the till is open with signal. ${window.showDirectoryPicker ? 'On this computer you can also choose your Rift Till folder, so a file from Update Rift Till.bat is used when it is newer.' : ''}</p>` : ''}
     <div class="field"><label for="cmFig">Figure to use</label><select id="cmFig">${Object.entries(CM_FIGS).map(([k, v]) => `<option value="${k}" ${S.cmFig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     <div class="field"><label for="sellPct">Sell at<small>Percent of the Cardmarket price, after converting to pounds. 100 sells at market; 110 is 10% over. Fixed sell prices aren't changed</small></label><input type="number" id="sellPct" min="1" step="1" value="${S.sellPct ?? 100}"></div>
     <div class="field"><label for="cmMult">Euro to pound rate<small>Cardmarket prices are multiplied by this. Use 1 if your CM column is already in pounds</small></label><input type="number" id="cmMult" min="0" step="0.0001" value="${S.cmMult}"></div>
@@ -2323,12 +2323,35 @@ function applyUpdateFile(u) {
   }
   return out;
 }
+// Where the "Daily prices" GitHub workflow publishes its file: the prices branch of this site's own repository.
+const DAILY_URL = (() => {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/i), repo = location.pathname.split('/')[1];
+  return m && repo ? `https://raw.githubusercontent.com/${m[1]}/${repo}/prices/` : 'https://raw.githubusercontent.com/callumphillips236-db/rift-till/prices/';
+})();
+// Checks the small stamp file first, so the full file is only downloaded when there's something new.
+async function loadDaily() {
+  if (!navigator.onLine) return null;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+  const get = async f => { const r = await fetch(DAILY_URL + f + '?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+  try {
+    const stamp = await get('rift-till-update-stamp.json');
+    const same = stamp.guide === st.cm.guideAt && (!stamp.products || stamp.products === st.cm.productsAt) && (!stamp.fx || (st.meta.fx && st.meta.fx.date === stamp.fx));
+    if (same) return { stamp, u: null };
+    const u = await get('rift-till-update.json');
+    return u && u.guide ? { stamp, u } : null;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
 let updating = false;
 async function updatePrices(btn, quiet) {
   if (updating) return; updating = true;
   if (btn) btn.disabled = true;
   try {
-    const u = await loadUpdateFile(!quiet);
+    // The daily file GitHub builds every morning works on any device with signal. On the laptop, a file from
+    // "Update Rift Till.bat" in the chosen folder is used instead when it's newer. The folder is only asked for when the daily file can't be reached.
+    const daily = onWeb ? await loadDaily() : null;
+    const local = await loadUpdateFile(!quiet && onWeb && !daily);
+    const guideAt = x => (x && x.guide && x.guide.createdAt) || '';
+    const u = daily && daily.u && guideAt(daily.u) >= guideAt(local) ? daily.u : local || (daily && daily.u) || null;
     const r = applyUpdateFile(u);
     let fresh = r.prices;
     if (!fresh && !quiet && navigator.onLine) {
@@ -2344,10 +2367,10 @@ async function updatePrices(btn, quiet) {
       const rate = r.fx ? ` Euro rate now €1 = £${st.settings.cmMult}.` : '';
       toast((fresh ? `Prices updated to Cardmarket's guide of ${when}.` : r.cards ? 'Card list updated.' : '') + rate);
     } else if (!quiet) {
-      toast(!u ? (onWeb && !window.showDirectoryPicker ? 'Prices are updated on the laptop and sync here by themselves.'
-          : onWeb ? 'Choose your Rift Till folder (F:\\Projects\\Rift Till) so the till can read the daily price download.'
-          : 'No update file yet. Run "Update Rift Till.bat" in the Rift Till folder, then press Update prices.')
-        : `You already have the newest prices downloaded (${when}). Run "Update Rift Till.bat" to fetch today's.`);
+      toast(daily || u ? `You already have the newest prices: Cardmarket's guide of ${when}. New prices are fetched every morning.`
+        : !navigator.onLine ? "No signal right now. The till keeps working with the prices it has, and picks up new ones when it's back online."
+        : onWeb ? 'Couldn\'t reach the daily price file. Try again in a minute, or run "Update Rift Till.bat" on the laptop and press Update prices there.'
+        : 'No update file yet. Run "Update Rift Till.bat" in the Rift Till folder, then press Update prices.');
     }
   } finally { updating = false; if (btn) btn.disabled = false; }
 }
