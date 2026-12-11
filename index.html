@@ -281,6 +281,8 @@ small.up,b.up,.up{color:var(--sell)} small.down,b.down,.down{color:var(--buy)}
 .cond{font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 5px;border-radius:4px;border:1px solid var(--line);background:transparent;color:var(--muted)}
 .cond.played{border-color:var(--warn);color:var(--warn)}
 .instock{font-size:11px;color:var(--stock);font-weight:600}
+#dataInfo.stale{color:var(--warn);font-weight:700}
+#updPrices.stale{border-color:var(--warn);color:var(--warn)}
 .short{font-size:11px;color:var(--warn);font-weight:700}
 .adjrow,.cashrow,.tradeseg,.parked{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
 .adjrow input,.cashrow input{width:110px;font:inherit;font-size:13px;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
@@ -417,6 +419,7 @@ const TCG_GROUPS = {24832:'LGC',24901:'GRFT',24819:'RAD',24861:'T12025',24698:'V
 const DOMAINS = ['Fury','Body','Calm','Chaos','Mind','Order','Colourless'];
 const TYPES = ['Unit','Gear','Spell','Rune','Legend','Battlefield'];
 const PROMO_IDS = new Set(['PR','OPP','JDG']);
+const STALE_DAYS = 3; // the header warns once the Cardmarket price guide is this many days old
 const LS_DRAFT = 'riftTill.draft.v1';
 const LS_PARK = 'riftTill.parked.v1';
 const DEFAULT_SETTINGS = { buyPct: 50, cmMult: 1, round: 0.05, buyFloor: true, hiddenSets: [], minBuy: 0, cmFig: 'trend',
@@ -424,7 +427,7 @@ const DEFAULT_SETTINGS = { buyPct: 50, cmMult: 1, round: 0.05, buyFloor: true, h
   invFromBuys: true, buyLoc: 'Unsorted', invDeductSales: true,
   condPct: { MT: 100, NM: 100, EX: 90, GD: 80, LP: 70, PL: 55, PO: 35 },
   bulk: { Common: { buy: 0.01, sell: 0.05 }, Uncommon: { buy: 0.02, sell: 0.10 }, Rare: { buy: 0.10, sell: 0.25 } },
-  autoFx: true, driftPct: 25, event: '', pay: 'Cash', shopName: 'Rift Till', tradePct: 65 };
+  autoFx: true, driftPct: 25, event: '', pay: 'Cash', shopName: 'Rift Till', tradePct: 65, sellPct: 100, pickBy: 'set' };
 const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Showcase', 'Promo'];
 const PAYS = ['Cash', 'Card', 'Other'];
 const COND_CYCLE = ['NM', 'EX', 'GD', 'LP', 'PL', 'PO', 'MT'];
@@ -568,7 +571,8 @@ function basePrice(code, foil) {
   let sell = foil ? (p.sellFoil ?? p.sell) : p.sell, src = 'list';
   if (sell == null) {
     const cm = foil ? (p.cmFoil ?? p.cm) : p.cm;
-    if (cm != null) { sell = cm * (Number(st.settings.cmMult) || 1); src = 'CM'; }
+    // sellPct marks Cardmarket-based sell prices up or down; fixed prices from your list are left as they are
+    if (cm != null) { sell = cm * (Number(st.settings.cmMult) || 1) * (st.settings.sellPct == null || st.settings.sellPct === '' ? 1 : (Number(st.settings.sellPct) || 0) / 100); src = 'CM'; }
   }
   const buy = foil ? (p.buyFoil ?? p.buy) : p.buy;
   return { sell, buy, src };
@@ -1095,7 +1099,7 @@ const parkLabel = p => {
 
 /* ---------- navigation ---------- */
 function setTarget(t) { st.target = t; saveDraft(); renderHeader(); renderCrumbs(); renderDeal(); if (st.step === 'grid' || st.step === 'search') renderStage(); }
-function start(t) { st.target = t; st.sel = { set: null, domain: null, type: null }; go('set'); saveDraft(); renderHeader(); renderDeal(); }
+function start(t) { st.target = t; st.sel = { set: st.settings.pickBy === 'colour' ? '*' : null, domain: null, type: null }; go(st.sel.set ? 'domain' : 'set'); saveDraft(); renderHeader(); renderDeal(); }
 function goHome() { st.sel = { set: null, domain: null, type: null }; go('home'); }
 function go(step) {
   clearNum();
@@ -1110,7 +1114,7 @@ function back() {
   if (st.step === 'search') { st.step = st.prevStep; st.q = ''; render(); return; }
   if (st.step === 'grid') { st.sel.type = null; go('type'); }
   else if (st.step === 'type') { st.sel.domain = null; go('domain'); }
-  else if (st.step === 'domain') { st.sel.set = null; if (visibleSets().length === 1) go('home'); else go('set'); }
+  else if (st.step === 'domain') { st.sel.set = null; if (visibleSets().length === 1 || st.settings.pickBy === 'colour') go('home'); else go('set'); }
   else if (st.step === 'set') go('home');
 }
 function openSearch(prefill = '') {
@@ -1123,7 +1127,7 @@ function openSearch(prefill = '') {
 function clearNum() { clearTimeout(st.numTimer); st.numBuf = ''; const nb = $('numbuf'); if (nb) nb.textContent = ''; }
 function optionCount() { return st.step === 'grid' ? st.results.length : st.options.length; }
 function digit(d) {
-  if ((st.step === 'domain' || st.step === 'type') && d === '0' && !st.numBuf) { choose(0); return; }
+  if ((st.step === 'set' || st.step === 'domain' || st.step === 'type') && d === '0' && !st.numBuf) { choose(0); return; }
   const N = optionCount(); if (!N) return;
   st.numBuf += d;
   const n = parseInt(st.numBuf, 10);
@@ -1140,6 +1144,7 @@ function commitNum() {
 }
 function choose(n) {
   if (st.step === 'set') {
+    if (n === 0) { st.sel.set = '*'; go('domain'); return; }
     const s = st.options[n - 1]; if (!s) return; st.sel.set = s.id; go('domain');
   } else if (st.step === 'domain') {
     if (n === 0) { st.sel.domain = '*'; go('type'); return; }
@@ -1156,8 +1161,10 @@ function choose(n) {
 function pop(n) { const el = document.querySelector(`.tile[data-i="${n}"]`); if (el) { el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); } }
 
 /* ---------- filtering ---------- */
+// '*' is every visible set, in set order, for picking by colour across sets.
+const poolFor = set => set === '*' ? visibleSets().flatMap(s => st.bySet.get(s.id) || []) : st.bySet.get(set) || [];
 function filtered(set, domain, type) {
-  return (st.bySet.get(set) || []).filter(c =>
+  return poolFor(set).filter(c =>
     (!domain || domain === '*' || c.domains.includes(domain)) &&
     (!type || type === '*' || c.cat === type));
 }
@@ -1166,7 +1173,7 @@ function searchCards(q) {
   const m = q.replace(/\s+/g, '').match(/^([a-z]{2,4})?-?0*(\d{1,4})([a-z*]{0,2})$/);
   if (m) {
     const num = parseInt(m[2], 10);
-    return st.cards.filter(c => c.num === num && (m[1] ? c.set === m[1].toUpperCase() : (!st.sel.set || c.set === st.sel.set))
+    return st.cards.filter(c => c.num === num && (m[1] ? c.set === m[1].toUpperCase() : (!st.sel.set || st.sel.set === '*' || c.set === st.sel.set))
       && (!m[3] || c.code.endsWith(pad3(num) + m[3].toUpperCase())))
       .slice(0, 60);
   }
@@ -1205,8 +1212,13 @@ function renderHeader() {
   $('tSell').setAttribute('aria-pressed', st.target === 'sell');
   $('tBuy').setAttribute('aria-pressed', st.target === 'buy');
   $('tStock').setAttribute('aria-pressed', st.target === 'stock');
+  const gAt = st.cm.guideAt || st.settings.priceGuideAt, age = gAt ? Math.floor((Date.now() - new Date(gAt)) / 864e5) : null;
+  const stale = age != null && age >= STALE_DAYS && !st.sample;
   $('dataInfo').textContent = (st.sample ? 'sample cards' : `${st.cards.length.toLocaleString('en-GB')} cards`)
-    + ((st.cm.guideAt || st.settings.priceGuideAt) ? ' · prices ' + new Date(st.cm.guideAt || st.settings.priceGuideAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
+    + (gAt ? ' · prices ' + new Date(gAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (stale ? ` (${age} days old)` : '') : '');
+  $('dataInfo').classList.toggle('stale', stale);
+  $('updPrices').classList.toggle('stale', stale);
+  $('updPrices').title = stale ? `Prices are ${age} days old. Run "Update Rift Till.bat", then press this` : 'Load the newest prices fetched by Update Rift Till.bat';
   renderWantsBtn();
   $('netdot').classList.toggle('on', navigator.onLine);
   $('netdot').classList.toggle('wait', navigator.onLine && Sync.state !== 'ok' && Sync.state !== 'paused');
@@ -1221,6 +1233,7 @@ function renderCrumbs() {
   const crumbs = [];
   if (st.step !== 'home' && st.step !== 'browse') {
     if (set) crumbs.push(['set', `${set.id} · ${set.name}`]);
+    else if (st.sel.set === '*') crumbs.push(['set', 'All sets']);
     if (st.sel.domain) crumbs.push(['domain', st.sel.domain === '*' ? 'Any domain' : st.sel.domain]);
     if (st.sel.type) crumbs.push(['type', st.sel.type === '*' ? 'Any type' : st.sel.type]);
     if (st.step === 'search') crumbs.push(['search', 'Search']);
@@ -1236,7 +1249,7 @@ function renderCrumbs() {
 function renderHint() {
   const H = {
     home: [['S', 'add to sell'], ['B', 'add to buy'], ['I', 'add to stock'], ['V', 'browse'], ['/', 'search by name or code'], ['Ctrl', 'Enter', 'complete deal'], ['?', 'all keys']],
-    set: [['1–9', 'pick set'], ['A–Z', 'type a name'], ['⌫', 'back'], ['Esc', 'home']],
+    set: [['1–9', 'pick set'], ['0', 'all sets, by colour'], ['A–Z', 'type a name'], ['⌫', 'back'], ['Esc', 'home']],
     domain: [['1–7', 'pick domain'], ['0', 'any'], ['⌫', 'back'], ['A–Z', 'type a name']],
     type: [['1–6', 'pick type'], ['0', 'any'], ['⌫', 'back'], ['A–Z', 'type a name']],
     grid: [['1–' + Math.max(1, st.results.length), 'add card'], ['+', '−', 'quantity'], ['*', 'foil'], ['⌫', 'back'], ['Esc', 'done']],
@@ -1263,13 +1276,14 @@ function renderStage() {
   } else if (s === 'set') {
     st.options = visibleSets();
     html += `<h2 class="q">Which set?</h2><ol class="opts">` + st.options.map((o, i) =>
-      `<li><button class="opt" data-n="${i + 1}"><span class="kc">${i + 1}</span><span class="code">${esc(o.id)}</span><span><span class="nm">${esc(o.name)}</span><small>${esc(fmtDate(o.date))}${o.promo ? ' · promo' : ''}</small></span><span class="cnt num">${o.count} cards</span></button></li>`).join('') + `</ol>`;
+      `<li><button class="opt" data-n="${i + 1}"><span class="kc">${i + 1}</span><span class="code">${esc(o.id)}</span><span><span class="nm">${esc(o.name)}</span><small>${esc(fmtDate(o.date))}${o.promo ? ' · promo' : ''}</small></span><span class="cnt num">${o.count} cards</span></button></li>`).join('')
+      + (st.options.length > 1 ? `<li><button class="opt" data-n="0"><span class="kc">0</span><span class="code">ALL</span><span><span class="nm">All sets</span><small>Pick by colour across every set</small></span><span class="cnt num">${st.options.reduce((a, o) => a + o.count, 0)} cards</span></button></li>` : '') + `</ol>`;
     if (!st.options.length) html += `<p class="empty">No card list yet. Open Settings to sync or import one.</p>`;
   } else if (s === 'domain') {
-    const pool = st.bySet.get(st.sel.set) || [];
+    const pool = poolFor(st.sel.set);
     st.options = DOMAINS.map(d => ({ id: d, count: pool.filter(c => c.domains.includes(d)).length }));
     const set = st.sets.find(x => x.id === st.sel.set);
-    html += `<h2 class="q">Which domain? <em>${esc(set ? set.name : '')}</em></h2><ol class="opts grid">` + st.options.map((o, i) =>
+    html += `<h2 class="q">Which domain? <em>${esc(set ? set.name : st.sel.set === '*' ? 'All sets' : '')}</em></h2><ol class="opts grid">` + st.options.map((o, i) =>
       `<li><button class="opt dom" style="--dc:${domColor(o.id)}" data-n="${i + 1}" ${o.count ? '' : 'disabled'}><span class="kc">${i + 1}</span><span class="nm">${o.id}</span><span class="cnt num">${o.count}</span></button></li>`).join('') +
       `<li><button class="opt dom" style="--dc:var(--line)" data-n="0"><span class="kc">0</span><span class="nm">Any domain</span><span class="cnt num">${pool.length}</span></button></li></ol>`;
   } else if (s === 'type') {
@@ -1289,7 +1303,7 @@ function renderStage() {
   } else if (s === 'search') {
     st.results = searchCards(st.q);
     if (st.hi >= st.results.length) st.hi = 0;
-    const scope = st.sel.set ? ` Numbers on their own search ${esc(st.sel.set)}.` : '';
+    const scope = st.sel.set && st.sel.set !== '*' ? ` Numbers on their own search ${esc(st.sel.set)}.` : '';
     html += `<div class="sbox"><kbd>/</kbd><input id="q" autocomplete="off" spellcheck="false" placeholder="Card name, or code like OGN 42" value="${esc(st.q)}" aria-label="Search cards"></div>
       <ul class="sres" id="sres">${searchRows()}</ul>
       ${st.q && !st.results.length ? `<p class="empty">No cards match “${esc(st.q)}”.${scope}</p>` : ''}`;
@@ -1669,6 +1683,7 @@ function renderDrawer() {
     <div class="row"><button class="primary" data-act="cm-fetch">Update prices</button><button class="secondary" data-act="import">Import Cardmarket files…</button>${onWeb && window.showDirectoryPicker ? '<button class="secondary" data-act="pick-folder">Choose Rift Till folder…</button>' : ''}</div>
     ${onWeb ? `<p>${window.showDirectoryPicker ? 'The daily price download lands in your Rift Till folder. Choose that folder once and Update prices reads it; the new prices then sync to your other devices.' : 'Prices are downloaded on the laptop and arrive here through sync.'}</p>` : ''}
     <div class="field"><label for="cmFig">Figure to use</label><select id="cmFig">${Object.entries(CM_FIGS).map(([k, v]) => `<option value="${k}" ${S.cmFig === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="field"><label for="sellPct">Sell at<small>Percent of the Cardmarket price, after converting to pounds. 100 sells at market; 110 is 10% over. Fixed sell prices aren't changed</small></label><input type="number" id="sellPct" min="1" step="1" value="${S.sellPct ?? 100}"></div>
     <div class="field"><label for="cmMult">Euro to pound rate<small>Cardmarket prices are multiplied by this. Use 1 if your CM column is already in pounds</small></label><input type="number" id="cmMult" min="0" step="0.0001" value="${S.cmMult}"></div>
     <div class="field"><label for="autoFx">Set the rate automatically<small>${st.meta.fx ? `European Central Bank rate on ${esc(new Date(st.meta.fx.date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }))}: €1 = £${st.meta.fx.gbp}` : 'Uses the European Central Bank rate fetched by Update Rift Till.bat'}</small></label><input type="checkbox" id="autoFx" ${S.autoFx ? 'checked' : ''}></div>
     ${!S.autoFx && +S.cmMult === 1 ? '<p class="warnline">The rate is 1, so euro prices are being shown as pounds.</p>' : ''}
@@ -1698,6 +1713,7 @@ function renderDrawer() {
 
   <section class="box" id="sec-cust"><h3>Customer screen</h3>
     <p><b>Customer screen</b>, at the top of the deal, opens a second window showing the customer their cards and the running total. Drag it onto a second monitor and press F11 for full screen.</p>
+    <div class="field"><label for="pickBy">Pick cards by<small>Colour first skips the set and shows every set's cards of that domain. Press 0 on the set screen to do it once</small></label><select id="pickBy"><option value="set" ${S.pickBy !== 'colour' ? 'selected' : ''}>Set, then colour</option><option value="colour" ${S.pickBy === 'colour' ? 'selected' : ''}>Colour, across all sets</option></select></div>
     <div class="field"><label for="shopName">Name shown at the top</label><input type="text" id="shopName" data-setting="1" value="${esc(S.shopName || '')}" style="width:190px"></div>
   </section>
 
@@ -1760,6 +1776,8 @@ function onSetting(e) {
   else if (t.id === 'autoFx') { S.autoFx = t.checked; if (S.autoFx && st.meta.fx) S.cmMult = st.meta.fx.gbp; persist('settings'); renderDrawer(); renderDeal(); renderStageIfPrices(); return; }
   else if (t.id === 'driftPct') { const v = parseFloat(t.value); if (v > 0) S.driftPct = v; persist('settings'); renderDrawer(); return; }
   else if (t.id === 'buyFloor') S.buyFloor = t.checked;
+  else if (t.id === 'sellPct') { const v = parseFloat(t.value); if (v > 0) S.sellPct = v; persist('settings'); renderDrawer(); renderDeal(); renderStageIfPrices(); return; }
+  else if (t.id === 'pickBy') { S.pickBy = t.value === 'colour' ? 'colour' : 'set'; persist('settings'); return; }
   else if (t.id === 'round') S.round = parseFloat(t.value);
   else if (t.id === 'cmFig') { S.cmFig = t.value; persist('settings'); applyCardmarket(); persist('cm'); renderDrawer(); return; }
   else { const v = parseFloat(t.value); if (!isNaN(v)) S[t.id] = v; }
