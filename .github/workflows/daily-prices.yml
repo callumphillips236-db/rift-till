@@ -6,8 +6,6 @@ on:
     - cron: '20 5 * * *'   # about 5am UK time
     - cron: '20 13 * * *'  # and again after lunch, in case Cardmarket published late
   workflow_dispatch:
-  push:
-    branches: [daily-prices]
 permissions:
   contents: write
 concurrency:
