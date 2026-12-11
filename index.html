@@ -585,10 +585,18 @@ function totals() {
 }
 
 /* ---------- deal mutations ---------- */
-function snapshot() { st.undo.push(JSON.stringify({ d: st.draft, l: st.last, i: st.inv })); if (st.undo.length > 25) st.undo.shift(); }
+// `deal` names a deal completed straight after this snapshot, so undoing it also takes that deal back out of Deals.
+function snapshot(deal) { st.undo.push(JSON.stringify({ d: st.draft, l: st.last, i: st.inv, deal })); if (st.undo.length > 25) st.undo.shift(); }
 function undo() {
   const s = st.undo.pop(); if (!s) { toast('Nothing to undo'); return; }
-  const o = JSON.parse(s); st.draft = o.d; st.last = o.l; if (o.i) { st.inv = o.i; persist('inv'); } saveDraft(); renderDeal(); refreshTiles(); toast('Undone');
+  const o = JSON.parse(s); st.draft = o.d; st.last = o.l; if (o.i) { st.inv = o.i; persist('inv'); }
+  let msg = 'Undone';
+  if (o.deal && st.history.some(h => h.id === o.deal)) {
+    st.history = st.history.filter(h => h.id !== o.deal); persist('history');
+    msg = `Deal ${o.deal} taken back out of Deals and reopened`;
+    if (st.drawer === 'history') renderDrawer();
+  }
+  saveDraft(); renderDeal(); refreshTiles(); toast(msg);
 }
 function findLine(list, code, foil) { return st.draft[list].find(l => l.code === code && !!l.foil === !!foil); }
 function addCard(card, foil = false) {
@@ -687,15 +695,15 @@ function completeDeal() {
     if (l.bulk) o.bulk = l.bulk; return o;
   });
   const entry = { id, at: now.toISOString(), event: S.event || '', pay: S.pay || 'Cash', sell: freeze('sell'), buy: freeze('buy'), totals: { sell: t.sell.sum, buy: t.buy.sum, net: t.net } };
-  snapshot();
+  snapshot(id);
   const { notes, cogs } = stockFromDeal(st.draft.sell, st.draft.buy);
   for (const l of entry.sell) { const c = cogs.get(l.code + '|' + (l.foil ? 1 : 0)); if (c && c.n) { l.cost = Math.round(c.cost * 100) / 100; l.costN = c.n; } }
+  // No cap on history: sync would treat trimmed deals as deletions and remove them from every device.
   st.history.unshift(entry);
-  if (st.history.length > 2000) st.history.length = 2000;
   persist('history');
   st.draft = { sell: [], buy: [] }; st.last = null; saveDraft();
   goHome(); renderDeal();
-  toast(`Deal ${id} saved — ${t.net >= 0 ? 'they paid ' + money(t.net) : 'you paid ' + money(-t.net)}${notes.length ? '. ' + notes.join('; ') : ''}`);
+  toast(`Deal ${id} saved — ${t.net >= 0 ? 'they paid ' + money(t.net) : 'you paid ' + money(-t.net)}${notes.length ? '. ' + notes.join('; ') : ''}. Ctrl+Z reopens it.`);
 }
 function clearDeal() {
   if (Date.now() - st.confirm.clear > 3500) { st.confirm.clear = Date.now(); renderDeal(); setTimeout(renderDeal, 3600); return; }
@@ -3171,10 +3179,18 @@ async function boot() {
   updatePrices(null, true);
 }
 window.addEventListener('online', renderHeader); window.addEventListener('offline', renderHeader);
-document.addEventListener('pointerdown', async function wl() {
-  document.removeEventListener('pointerdown', wl);
-  try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (e) {}
-});
+// Keep the screen on. The browser drops the lock whenever the till is hidden (switching apps, locking the tablet),
+// so it is asked for again each time the till comes back into view or is tapped.
+let wakeLock = null, waking = false;
+async function keepAwake() {
+  if (wakeLock || waking || !('wakeLock' in navigator) || document.visibilityState !== 'visible') return;
+  waking = true;
+  try { const l = await navigator.wakeLock.request('screen'); wakeLock = l; l.addEventListener('release', () => { if (wakeLock === l) wakeLock = null; }); } catch (e) { wakeLock = null; }
+  waking = false;
+}
+document.addEventListener('pointerdown', keepAwake);
+document.addEventListener('keydown', keepAwake);
+document.addEventListener('visibilitychange', keepAwake);
 boot();
 })();
 </script>
